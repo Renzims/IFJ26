@@ -34,6 +34,10 @@ typedef enum {
   Token_greaterequal,
   Token_dot,
   Token_reserved,
+  Token_import,
+  Token_type_unit,
+  Token_val,
+  Token_var
 } Token;
 
 typedef struct {

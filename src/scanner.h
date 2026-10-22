@@ -9,7 +9,12 @@ typedef struct {
   int c;
   unsigned int line;
   unsigned int column;
+  char *string;
+  unsigned int length;
+  unsigned int capacity;
 } Scanner_struct;
 void scanner_struct_init(Scanner_struct *scanner_struct);
 int scanner_struct_next(Scanner_struct *scanner_struct);
+int scanner_struct_get(Scanner_struct *scanner_struct);
+void scanner_struct_free(Scanner_struct *scanner_struct);
 #endif
