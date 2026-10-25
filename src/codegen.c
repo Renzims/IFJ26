@@ -47,6 +47,45 @@ void code_print_str(const char *str) {
     }
 }
 
+void code_print_nil(void) {
+    fprintf(output_stream, "nil@nil");
+}
+
+void code_push_int(long long val) {
+    fprintf(output_stream, "PUSHS ");
+    code_print_int(val);
+    fprintf(output_stream, "\n");
+}
+
+void code_push_db(double val) {
+    fprintf(output_stream, "PUSHS ");
+    code_print_db(val);
+    fprintf(output_stream, "\n");
+}
+
+void code_push_bool(bool val) {
+    fprintf(output_stream, "PUSHS ");
+    code_print_bool(val);
+    fprintf(output_stream, "\n");
+}
+
+void code_push_str(const char *str) {
+    fprintf(output_stream, "PUSHS ");
+    code_print_str(str);
+    fprintf(output_stream, "\n");
+}
+void code_push_nil(void) {
+    fprintf(output_stream, "PUSHS nil@nil\n");
+}
+
+void code_push_var(const char *frame, const char *name) {
+    fprintf(output_stream, "PUSHS %s@%s\n", frame, name);
+}
+
+void code_pop_var(const char *frame, const char *name) {
+    fprintf(output_stream, "POPS %s@%s\n", frame, name);
+}
+
 void code_generate(void) {
     if (!output_stream) return;
 
