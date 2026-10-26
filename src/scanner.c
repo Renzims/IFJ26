@@ -295,6 +295,37 @@ int scanner_struct_get(Scanner_struct *scanner_struct, Token_struct *token) {
   default:
     break;
   }
+  if (scanner_struct->c >= '0' && scanner_struct->c <= '9') {
+    scanner_struct->length = 0;
+    while ((scanner_struct->c >= '0' && scanner_struct->c <= '9') ||
+           scanner_struct->c == '_') {
+      if (scanner_struct->c == '_' &&
+          (scanner_struct->length == 0 ||
+           scanner_struct->string[scanner_struct->length - 1] == '_')) {
+        return Error_lexical;
+      }
+      int er = scanner_struct_add(scanner_struct, scanner_struct->c);
+      if (er != Error_ok) {
+        return er;
+      }
+      scanner_struct_next(scanner_struct);
+    }
+    if (scanner_struct->string[scanner_struct->length - 1] == '_' ||
+        symbol_check(scanner_struct->c)) {
+      return Error_lexical;
+    }
+    if (scanner_struct->string[0] == '0') {
+      for (int i = 1; i < scanner_struct->length; i++) {
+        if (scanner_struct->string[i] >= '1' &&
+            scanner_struct->string[i] <= '9') {
+          return Error_lexical;
+        }
+      }
+    }
+    token_struct_set(token, Token_int, scanner_struct->string,
+                     scanner_struct->length, line, column);
+    return Error_ok;
+  }
   if (!symbol_check(scanner_struct->c) ||
       (scanner_struct->c >= '0' && scanner_struct->c <= '9')) {
     return Error_lexical;
