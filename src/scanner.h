@@ -15,6 +15,6 @@ typedef struct {
 } Scanner_struct;
 void scanner_struct_init(Scanner_struct *scanner_struct);
 int scanner_struct_next(Scanner_struct *scanner_struct);
-int scanner_struct_get(Scanner_struct *scanner_struct);
+int scanner_struct_get(Scanner_struct *scanner_struct, Token_struct *token);
 void scanner_struct_free(Scanner_struct *scanner_struct);
 #endif
