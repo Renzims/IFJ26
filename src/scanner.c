@@ -178,29 +178,137 @@ int symbol_check(int c) {
   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
          (c >= '0' && c <= '9') || c == '_';
 }
-int scanner_struct_get(Scanner_struct *scanner_struct, Token_struct *token) {
-  unsigned int line;
-  unsigned int column;
-  if (scanner_struct == 0 || token == 0) {
-    return Error_internal;
+int scanner_struct_digit(int c) { return c >= '0' && c <= '9'; }
+int scanner_struct_digits(Scanner_struct *scanner_struct) {
+  if (!scanner_struct_digit(scanner_struct->c)) {
+    return Error_lexical;
   }
-  token_struct_init(token);
-  while (scanner_struct->c == ' ' || scanner_struct->c == '\t') {
+  while (scanner_struct_digit(scanner_struct->c) || scanner_struct->c == '_') {
+    if (scanner_struct->c == '_' &&
+        (scanner_struct->length == 0 ||
+         !scanner_struct_digit(
+             scanner_struct->string[scanner_struct->length - 1]))) {
+      return Error_lexical;
+    }
+    int er = scanner_struct_add(scanner_struct, scanner_struct->c);
+    if (er != Error_ok) {
+      return er;
+    }
     scanner_struct_next(scanner_struct);
   }
-  line = scanner_struct->line;
-  column = scanner_struct->column;
-  switch (scanner_struct->c) {
-  case EOF:
-    token_struct_set(token, Token_eof, 0, 0, line, column);
-    return Error_ok;
-  case '\n':
-    scanner_struct_next(scanner_struct);
-    token_struct_set(token, Token_newline, 0, 0, line, column);
-    return Error_ok;
-  default:
-    break;
+  if (scanner_struct->string[scanner_struct->length - 1] == '_') {
+    return Error_lexical;
   }
+  return Error_ok;
+}
+int scanner_struct_word(Scanner_struct *scanner_struct, Token_struct *token,
+                        unsigned int line, unsigned int column) {
+  scanner_struct->length = 0;
+  while (symbol_check(scanner_struct->c)) {
+    int er = scanner_struct_add(scanner_struct, scanner_struct->c);
+    if (er != Error_ok) {
+      return er;
+    }
+    scanner_struct_next(scanner_struct);
+  }
+  if (scanner_struct->length == 1 && scanner_struct->string[0] == '_') {
+    return Error_lexical;
+  }
+  token_struct_set(token, scanner_struct_word_type(scanner_struct->string),
+                   scanner_struct->string, scanner_struct->length, line,
+                   column);
+  return Error_ok;
+}
+int scanner_struct_number(Scanner_struct *scanner_struct, Token_struct *token,
+                          unsigned int line, unsigned int column) {
+  int er;
+  int is_double = 0;
+  scanner_struct->length = 0;
+  if (scanner_struct->c == '.') {
+    scanner_struct_next(scanner_struct);
+    if (!scanner_struct_digit(scanner_struct->c)) {
+      token_struct_set(token, Token_dot, 0, 0, line, column);
+      return Error_ok;
+    }
+    is_double = 1;
+    er = scanner_struct_add(scanner_struct, '.');
+    if (er != Error_ok) {
+      return er;
+    }
+    er = scanner_struct_digits(scanner_struct);
+    if (er != Error_ok) {
+      return er;
+    }
+  } else {
+    er = scanner_struct_digits(scanner_struct);
+    if (er != Error_ok) {
+      return er;
+    }
+    if (scanner_struct->string[0] == '0') {
+      for (int i = 1; i < scanner_struct->length; i++) {
+        if (scanner_struct->string[i] >= '1' &&
+            scanner_struct->string[i] <= '9') {
+          return Error_lexical;
+        }
+      }
+    }
+    if (scanner_struct->c == '.') {
+      scanner_struct_next(scanner_struct);
+      if (!scanner_struct_digit(scanner_struct->c)) {
+        return Error_lexical;
+      }
+      is_double = 1;
+      er = scanner_struct_add(scanner_struct, '.');
+      if (er != Error_ok) {
+        return er;
+      }
+      er = scanner_struct_digits(scanner_struct);
+      if (er != Error_ok) {
+        return er;
+      }
+    }
+  }
+  if (scanner_struct->c == 'e' || scanner_struct->c == 'E') {
+    is_double = 1;
+    er = scanner_struct_add(scanner_struct, scanner_struct->c);
+    if (er != Error_ok) {
+      return er;
+    }
+    scanner_struct_next(scanner_struct);
+    if (scanner_struct->c == '+' || scanner_struct->c == '-') {
+      er = scanner_struct_add(scanner_struct, scanner_struct->c);
+      if (er != Error_ok) {
+        return er;
+      }
+      scanner_struct_next(scanner_struct);
+    }
+    er = scanner_struct_digits(scanner_struct);
+    if (er != Error_ok) {
+      return er;
+    }
+  }
+  if (is_double && (scanner_struct->c == 'd' || scanner_struct->c == 'D')) {
+    er = scanner_struct_add(scanner_struct, scanner_struct->c);
+    if (er != Error_ok) {
+      return er;
+    }
+    scanner_struct_next(scanner_struct);
+  }
+
+  if (symbol_check(scanner_struct->c)) {
+    return Error_lexical;
+  }
+  if (is_double) {
+    token_struct_set(token, Token_double, scanner_struct->string,
+                     scanner_struct->length, line, column);
+  } else {
+    token_struct_set(token, Token_int, scanner_struct->string,
+                     scanner_struct->length, line, column);
+  }
+  return Error_ok;
+}
+int scanner_struct_symbol(Scanner_struct *scanner_struct, Token_struct *token,
+                          unsigned int line, unsigned int column) {
   switch (scanner_struct->c) {
   case '+':
     scanner_struct_next(scanner_struct);
@@ -229,10 +337,6 @@ int scanner_struct_get(Scanner_struct *scanner_struct, Token_struct *token) {
   case ';':
     scanner_struct_next(scanner_struct);
     token_struct_set(token, Token_semicolon, 0, 0, line, column);
-    return Error_ok;
-  case '.':
-    scanner_struct_next(scanner_struct);
-    token_struct_set(token, Token_dot, 0, 0, line, column);
     return Error_ok;
   case '(':
     scanner_struct_next(scanner_struct);
@@ -293,58 +397,37 @@ int scanner_struct_get(Scanner_struct *scanner_struct, Token_struct *token) {
     return Error_ok;
   }
   default:
-    break;
-  }
-  if (scanner_struct->c >= '0' && scanner_struct->c <= '9') {
-    scanner_struct->length = 0;
-    while ((scanner_struct->c >= '0' && scanner_struct->c <= '9') ||
-           scanner_struct->c == '_') {
-      if (scanner_struct->c == '_' &&
-          (scanner_struct->length == 0 ||
-           scanner_struct->string[scanner_struct->length - 1] == '_')) {
-        return Error_lexical;
-      }
-      int er = scanner_struct_add(scanner_struct, scanner_struct->c);
-      if (er != Error_ok) {
-        return er;
-      }
-      scanner_struct_next(scanner_struct);
-    }
-    if (scanner_struct->string[scanner_struct->length - 1] == '_' ||
-        symbol_check(scanner_struct->c)) {
-      return Error_lexical;
-    }
-    if (scanner_struct->string[0] == '0') {
-      for (int i = 1; i < scanner_struct->length; i++) {
-        if (scanner_struct->string[i] >= '1' &&
-            scanner_struct->string[i] <= '9') {
-          return Error_lexical;
-        }
-      }
-    }
-    token_struct_set(token, Token_int, scanner_struct->string,
-                     scanner_struct->length, line, column);
-    return Error_ok;
-  }
-  if (!symbol_check(scanner_struct->c) ||
-      (scanner_struct->c >= '0' && scanner_struct->c <= '9')) {
     return Error_lexical;
   }
-  scanner_struct->length = 0;
-  while (symbol_check(scanner_struct->c)) {
-    int error = scanner_struct_add(scanner_struct, scanner_struct->c);
-    if (error != Error_ok) {
-      return error;
-    }
+}
+int scanner_struct_get(Scanner_struct *scanner_struct, Token_struct *token) {
+  unsigned int line;
+  unsigned int column;
+  if (scanner_struct == 0 || token == 0) {
+    return Error_internal;
+  }
+  token_struct_init(token);
+  while (scanner_struct->c == ' ' || scanner_struct->c == '\t') {
     scanner_struct_next(scanner_struct);
   }
-  if (scanner_struct->length == 1 && scanner_struct->string[0] == '_') {
-    return Error_lexical;
+  line = scanner_struct->line;
+  column = scanner_struct->column;
+  if (scanner_struct->c == EOF) {
+    token_struct_set(token, Token_eof, 0, 0, line, column);
+    return Error_ok;
   }
-  token_struct_set(token, scanner_struct_word_type(scanner_struct->string),
-                   scanner_struct->string, scanner_struct->length, line,
-                   column);
-  return Error_ok;
+  if (scanner_struct->c == '\n') {
+    scanner_struct_next(scanner_struct);
+    token_struct_set(token, Token_newline, 0, 0, line, column);
+    return Error_ok;
+  }
+  if (scanner_struct_digit(scanner_struct->c) || scanner_struct->c == '.') {
+    return scanner_struct_number(scanner_struct, token, line, column);
+  }
+  if (symbol_check(scanner_struct->c)) {
+    return scanner_struct_word(scanner_struct, token, line, column);
+  }
+  return scanner_struct_symbol(scanner_struct, token, line, column);
 }
 void scanner_struct_free(Scanner_struct *scanner_struct) {
   if (scanner_struct == 0) {
