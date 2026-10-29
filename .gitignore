@@ -1,0 +1,9 @@
+# Build files
+*.o
+/build/
+/ifj26
+/ifj26.exe
+# Editor files
+.vscode/
+*.swp
+.DS_Store
