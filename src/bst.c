@@ -108,21 +108,21 @@ static bst_node_t *internal_insert(bst_node_t *node, const char *key,
   int balance = get_balance(node);
 
   // Left Left case
-  if (balance > 1 && strcmp(key, node->left->key) < 0)
+  if (balance > 1 && get_balance(node->left) >= 0)
     return rotate_right(node);
 
   // Right Right case
-  if (balance < -1 && strcmp(key, node->right->key) > 0)
+  if (balance < -1 && get_balance(node->right) <= 0)
     return rotate_left(node);
 
   // Left Right case
-  if (balance > 1 && strcmp(key, node->left->key) > 0) {
+  if (balance > 1 && get_balance(node->left) < 0) {
     node->left = rotate_left(node->left);
     return rotate_right(node);
   }
 
   // Right Left case
-  if (balance < -1 && strcmp(key, node->right->key) < 0) {
+  if (balance < -1 && get_balance(node->right) < 0) {
     node->right = rotate_right(node->right);
     return rotate_left(node);
   }
