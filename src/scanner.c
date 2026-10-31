@@ -162,6 +162,7 @@ void scanner_struct_init(Scanner_struct *scanner_struct) {
   scanner_struct->capacity = 0;
   scanner_struct->depth = 0;
   scanner_struct->token = 0;
+  scanner_struct->indent = 0;
 }
 int scanner_struct_next(Scanner_struct *scanner_struct) {
   if (scanner_struct == 0 || scanner_struct->c == EOF) {
@@ -583,6 +584,9 @@ int scanner_struct_string(Scanner_struct *scanner_struct, Token_struct *token,
 int scanner_struct_get(Scanner_struct *scanner_struct, Token_struct *token) {
   unsigned int line;
   unsigned int column;
+  int spaces = 0;
+  int tab = 0;
+  int contin = 0;
   int er;
   int skip;
   if (scanner_struct == 0 || token == 0) {
@@ -590,62 +594,92 @@ int scanner_struct_get(Scanner_struct *scanner_struct, Token_struct *token) {
   }
   token_struct_init(token);
   while (1) {
-    while (scanner_struct->c == ' ' || scanner_struct->c == '\t') {
-      scanner_struct_next(scanner_struct);
+    if (scanner_struct->column == 1) {
+      spaces = 0;
+      tab = 0;
+      while (scanner_struct->c == ' ' || scanner_struct->c == '\t') {
+        if (scanner_struct->c == ' ') {
+          spaces++;
+        } else {
+          tab = 1;
+        }
+        scanner_struct_next(scanner_struct);
+      }
+    } else {
+      while (scanner_struct->c == ' ' || scanner_struct->c == '\t') {
+        scanner_struct_next(scanner_struct);
+      }
     }
     line = scanner_struct->line;
     column = scanner_struct->column;
     if (scanner_struct->c == '\n') {
       scanner_struct_next(scanner_struct);
-      if (scanner_struct->depth > 0 ||
-          scanner_struct->token == 0) {
+      if (scanner_struct->depth > 0) {
+        contin = 1;
+        continue;
+      }
+      if (scanner_struct->token == 0) {
         continue;
       }
       scanner_struct->token = 0;
       token_struct_set(token, Token_newline, 0, 0, line, column);
       return Error_ok;
     }
-    if (scanner_struct->c != '/') {
-      break;
-    }
-    skip = 0;
-    er = scanner_struct_long_comment(scanner_struct, token, line, column,
-                                     &skip);
-    if (er != Error_ok) {
-      return er;
-    }
-    if (skip) {
-      continue;
-    }
-    if (token->token == Token_newline) {
-      if (scanner_struct->depth > 0 ||
-          scanner_struct->token == 0) {
+    if (scanner_struct->c == '/') {
+      if (tab) {
+        return Error_lexical;
+      }
+      skip = 0;
+      er = scanner_struct_long_comment(scanner_struct, token, line, column,
+                                       &skip);
+      if (er != Error_ok) {
+        return er;
+      }
+      if (skip) {
         continue;
       }
-      scanner_struct->token = 0;
-    } else {
+      if (token->token == Token_newline) {
+        if (scanner_struct->depth > 0) {
+          contin = 1;
+          continue;
+        }
+        if (scanner_struct->token == 0) {
+          continue;
+        }
+        scanner_struct->token = 0;
+        return Error_ok;
+      }
+      if (contin && spaces <= scanner_struct->indent) {
+        return Error_lexical;
+      }
+      if (scanner_struct->token == 0) {
+        scanner_struct->indent = spaces;
+      }
       scanner_struct->token = 1;
+      return Error_ok;
     }
-    return Error_ok;
-  }
-  if (scanner_struct->c == EOF) {
-    token_struct_set(token, Token_eof, 0, 0, line, column);
-    return Error_ok;
-  }
-  if (scanner_struct->c == '"') {
+    if (scanner_struct->c == EOF) {
+      token_struct_set(token, Token_eof, 0, 0, line, column);
+      return Error_ok;
+    }
+    if (tab || (contin && spaces <= scanner_struct->indent)) {
+      return Error_lexical;
+    }
+    if (scanner_struct->token == 0) {
+      scanner_struct->indent = spaces;
+    }
     scanner_struct->token = 1;
-    return scanner_struct_string(scanner_struct, token, line, column);
+    if (scanner_struct->c == '"') {
+      return scanner_struct_string(scanner_struct, token, line, column);
+    }
+    if (scanner_struct_digit(scanner_struct->c) || scanner_struct->c == '.') {
+      return scanner_struct_number(scanner_struct, token, line, column);
+    }
+    if (symbol_check(scanner_struct->c)) {
+      return scanner_struct_word(scanner_struct, token, line, column);
+    }
+    return scanner_struct_symbol(scanner_struct, token, line, column);
   }
-  if (scanner_struct_digit(scanner_struct->c) || scanner_struct->c == '.') {
-    scanner_struct->token = 1;
-    return scanner_struct_number(scanner_struct, token, line, column);
-  }
-  if (symbol_check(scanner_struct->c)) {
-    scanner_struct->token = 1;
-    return scanner_struct_word(scanner_struct, token, line, column);
-  }
-  scanner_struct->token = 1;
-  return scanner_struct_symbol(scanner_struct, token, line, column);
 }
 void scanner_struct_free(Scanner_struct *scanner_struct) {
   if (scanner_struct == 0) {

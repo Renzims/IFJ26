@@ -14,6 +14,7 @@ typedef struct {
   unsigned int capacity;
   int depth;
   int token;
+  int indent;
 } Scanner_struct;
 void scanner_struct_init(Scanner_struct *scanner_struct);
 int scanner_struct_next(Scanner_struct *scanner_struct);
