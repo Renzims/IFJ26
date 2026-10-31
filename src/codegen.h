@@ -23,4 +23,25 @@ void code_push_nil(void);
 void code_push_var(const char *frame, const char *name);
 void code_pop_var(const char *frame, const char *name);
 
+int code_next_label(void);
+void code_label(const char *name, int id);
+void code_jump(const char *name, int id);
+void code_jump_ifeq(const char *name, int id);
+void code_jump_ifneq(const char *name, int id);
+
+void code_adds(void);
+void code_subs(void);
+void code_divs(void);
+void code_idivs(void);
+
+void code_lts(void);
+void code_gts(void);
+void code_eqs(void);
+void code_ands(void);
+void code_ors(void);
+void code_nots(void);
+
+void code_int2floats(void);
+void code_float2ints(void);
+
 #endif

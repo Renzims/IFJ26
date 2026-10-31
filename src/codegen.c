@@ -1,6 +1,7 @@
 #include "codegen.h"
 
 static FILE *output_stream = NULL;
+static int label_count = 0;
 
 void code_init(FILE *out) {
     if (out != NULL) {
@@ -85,6 +86,45 @@ void code_push_var(const char *frame, const char *name) {
 void code_pop_var(const char *frame, const char *name) {
     fprintf(output_stream, "POPS %s@%s\n", frame, name);
 }
+
+int code_next_label(void) {
+    label_count++;
+    return label_count;
+}
+
+void code_label(const char *name, int id) {
+    fprintf(output_stream, "LABEL $%s_%d\n", name, id);
+}
+
+void code_jump(const char *name, int id) {
+    fprintf(output_stream, "JUMP $%s_%d\n", name, id);
+}
+
+void code_jump_ifeq(const char *name, int id) {
+    fprintf(output_stream, "POPS GF@tmp1\n");
+    fprintf(output_stream, "JUMPIFEQ $%s_%d GF@tmp1 bool@true\n", name, id);
+}
+
+void code_jump_ifneq(const char *name, int id) {
+    fprintf(output_stream, "POPS GF@tmp1\n");
+    fprintf(output_stream, "JUMPIFNEQ $%s_%d GF@tmp1 bool@true\n", name, id);
+}
+
+void code_adds(void) { fprintf(output_stream, "ADDS\n"); }
+void code_subs(void) { fprintf(output_stream, "SUBS\n"); }
+void code_muls(void) { fprintf(output_stream, "MULS\n"); }
+void code_divs(void) { fprintf(output_stream, "DIVS\n"); }
+void code_idivs(void) { fprintf(output_stream, "IDIVS\n"); }
+
+void code_lts(void) { fprintf(output_stream, "LTS\n"); }
+void code_gts(void) { fprintf(output_stream, "GTS\n"); }
+void code_eqs(void) { fprintf(output_stream, "EQS\n"); }
+void code_ands(void) { fprintf(output_stream, "ANDS\n"); }
+void code_ors(void) { fprintf(output_stream, "ORS\n"); }
+void code_nots(void) { fprintf(output_stream, "NOTS\n"); }
+
+void code_int2floats(void) { fprintf(output_stream, "INT2FLOATS\n"); }
+void code_float2ints(void) { fprintf(output_stream, "FLOAT2INTS\n"); }
 
 void code_generate(void) {
     if (!output_stream) return;
