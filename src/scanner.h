@@ -12,6 +12,8 @@ typedef struct {
   char *string;
   unsigned int length;
   unsigned int capacity;
+  int depth;
+  int token;
 } Scanner_struct;
 void scanner_struct_init(Scanner_struct *scanner_struct);
 int scanner_struct_next(Scanner_struct *scanner_struct);
