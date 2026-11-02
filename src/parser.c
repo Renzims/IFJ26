@@ -229,6 +229,104 @@ int parser_struct_call(Parser_struct *parser_struct) {
   }
   return parser_struct_ch(parser_struct, Token_rparen);
 }
+int parser_struct_sep(Parser_struct *parser_struct) {
+  if (parser_struct == 0) {
+    return Error_internal;
+  }
+  if (parser_struct->token.token == Token_newline ||
+      parser_struct->token.token == Token_semicolon) {
+    return parser_struct_next(parser_struct);
+  }
+  if (parser_struct->token.token == Token_eof) {
+    return Error_ok;
+  }
+  return 2;
+}
+int parser_struct_expr(Parser_struct *parser_struct) {
+  if (parser_struct == 0) {
+    return Error_internal;
+  }
+  return precedence_struct_parse(parser_struct);
+}
+int parser_struct_value(Parser_struct *parser_struct, int call) {
+  if (parser_struct == 0) {
+    return Error_internal;
+  }
+  if (call) {
+    return parser_struct_call(parser_struct);
+  }
+  return parser_struct_expr(parser_struct);
+}
+int parser_struct_var(Parser_struct *parser_struct, int call) {
+  int er;
+  if (parser_struct == 0) {
+    return Error_internal;
+  }
+  if (parser_struct->token.token != Token_val &&
+      parser_struct->token.token != Token_var) {
+    return 2;
+  }
+  er = parser_struct_next(parser_struct);
+  if (er != Error_ok) {
+    return er;
+  }
+  er = parser_struct_ch(parser_struct, Token_id);
+  if (er != Error_ok) {
+    return er;
+  }
+  if (parser_struct->token.token == Token_colon) {
+    er = parser_struct_next(parser_struct);
+    if (er != Error_ok) {
+      return er;
+    }
+    er = parser_struct_type(parser_struct);
+    if (er != Error_ok) {
+      return er;
+    }
+  }
+  er = parser_struct_ch(parser_struct, Token_assign);
+  if (er != Error_ok) {
+    return er;
+  }
+  return parser_struct_value(parser_struct, call);
+}
+int parser_struct_assign(Parser_struct *parser_struct, int call) {
+  int er;
+  if (parser_struct == 0) {
+    return Error_internal;
+  }
+  er = parser_struct_ch(parser_struct, Token_id);
+  if (er != Error_ok) {
+    return er;
+  }
+  er = parser_struct_ch(parser_struct, Token_assign);
+  if (er != Error_ok) {
+    return er;
+  }
+  return parser_struct_value(parser_struct, call);
+}
+int parser_struct_ret(Parser_struct *parser_struct, int call) {
+  int er;
+  if (parser_struct == 0) {
+    return Error_internal;
+  }
+  er = parser_struct_ch(parser_struct, Token_return);
+  if (er != Error_ok) {
+    return er;
+  }
+  if (parser_struct->token.token == Token_newline ||
+      parser_struct->token.token == Token_semicolon ||
+      parser_struct->token.token == Token_eof) {
+    return Error_ok;
+  }
+  return parser_struct_value(parser_struct, call);
+}
+int parser_struct_expr_stmt(Parser_struct *parser_struct) {
+  if (parser_struct == 0) {
+    return Error_internal;
+  }
+  return parser_struct_expr(parser_struct);
+}
 void parser_struct_free(Parser_struct *parser_struct) {
   if (parser_struct == 0) {
     return;
