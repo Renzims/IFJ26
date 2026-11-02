@@ -126,6 +126,44 @@ void code_nots(void) { fprintf(output_stream, "NOTS\n"); }
 void code_int2floats(void) { fprintf(output_stream, "INT2FLOATS\n"); }
 void code_float2ints(void) { fprintf(output_stream, "FLOAT2INTS\n"); }
 
+void code_built(void) {
+    fprintf(output_stream, "\n# Built-in: readLine()\n");
+    fprintf(output_stream, "LABEL $readLine\n");
+    fprintf(output_stream, "PUSHFRAME\n");
+    fprintf(output_stream, "DEFVAR LF@ret\n");
+    fprintf(output_stream, "READ LF@ret string\n");
+    fprintf(output_stream, "JUMPIFNEQ $readLine_ok LF@ret nil@nil\n");
+    fprintf(output_stream, "MOVE LF@ret string@\n");
+    fprintf(output_stream, "LABEL $readLine_ok\n");
+    fprintf(output_stream, "PUSHS LF@ret\n");
+    fprintf(output_stream, "POPFRAME\n");
+    fprintf(output_stream, "RETURN\n");
+
+    fprintf(output_stream, "\n# Built-in: readInt()\n");
+    fprintf(output_stream, "LABEL $readInt\n");
+    fprintf(output_stream, "PUSHFRAME\n");
+    fprintf(output_stream, "DEFVAR LF@ret\n");
+    fprintf(output_stream, "READ LF@ret int\n");
+    fprintf(output_stream, "JUMPIFNEQ $readInt_ok LF@ret nil@nil\n");
+    fprintf(output_stream, "MOVE LF@ret int@0\n");
+    fprintf(output_stream, "LABEL $readInt_ok\n");
+    fprintf(output_stream, "PUSHS LF@ret\n");
+    fprintf(output_stream, "POPFRAME\n");
+    fprintf(output_stream, "RETURN\n");
+
+    fprintf(output_stream, "\n# Built-in: readDouble()\n");
+    fprintf(output_stream, "LABEL $readDouble\n");
+    fprintf(output_stream, "PUSHFRAME\n");
+    fprintf(output_stream, "DEFVAR LF@ret\n");
+    fprintf(output_stream, "READ LF@ret float\n");
+    fprintf(output_stream, "JUMPIFNEQ $readDouble_ok LF@ret nil@nil\n");
+    fprintf(output_stream, "MOVE LF@ret float@0x0p+0\n");
+    fprintf(output_stream, "LABEL $readDouble_ok\n");
+    fprintf(output_stream, "PUSHS LF@ret\n");
+    fprintf(output_stream, "POPFRAME\n");
+    fprintf(output_stream, "RETURN\n");
+}
+
 void code_generate(void) {
     if (!output_stream) return;
 
@@ -134,4 +172,7 @@ void code_generate(void) {
     fprintf(output_stream, "DEFVAR GF@tmp1\n");
     fprintf(output_stream, "DEFVAR GF@tmp2\n");
     fprintf(output_stream, "DEFVAR GF@res\n\n");
+
+    fprintf(output_stream, "EXIT int@0\n");
+    code_built();
 }

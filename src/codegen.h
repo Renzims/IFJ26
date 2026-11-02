@@ -31,6 +31,7 @@ void code_jump_ifneq(const char *name, int id);
 
 void code_adds(void);
 void code_subs(void);
+void code_muls(void);
 void code_divs(void);
 void code_idivs(void);
 
@@ -43,5 +44,7 @@ void code_nots(void);
 
 void code_int2floats(void);
 void code_float2ints(void);
+
+void code_built(void);
 
 #endif
