@@ -93,21 +93,21 @@ int code_next_label(void) {
 }
 
 void code_label(const char *name, int id) {
-    fprintf(output_stream, "LABEL $%s_%d\n", name, id);
+    fprintf(output_stream, "LABEL $&%s_%d\n", name, id);
 }
 
 void code_jump(const char *name, int id) {
-    fprintf(output_stream, "JUMP $%s_%d\n", name, id);
+    fprintf(output_stream, "JUMP $&%s_%d\n", name, id);
 }
 
 void code_jump_ifeq(const char *name, int id) {
     fprintf(output_stream, "POPS GF@tmp1\n");
-    fprintf(output_stream, "JUMPIFEQ $%s_%d GF@tmp1 bool@true\n", name, id);
+    fprintf(output_stream, "JUMPIFEQ $&%s_%d GF@tmp1 bool@true\n", name, id);
 }
 
 void code_jump_ifneq(const char *name, int id) {
     fprintf(output_stream, "POPS GF@tmp1\n");
-    fprintf(output_stream, "JUMPIFNEQ $%s_%d GF@tmp1 bool@true\n", name, id);
+    fprintf(output_stream, "JUMPIFNEQ $&%s_%d GF@tmp1 bool@true\n", name, id);
 }
 
 void code_adds(void) { fprintf(output_stream, "ADDS\n"); }
