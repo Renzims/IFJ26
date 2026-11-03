@@ -87,6 +87,30 @@ void code_pop_var(const char *frame, const char *name) {
     fprintf(output_stream, "POPS %s@%s\n", frame, name);
 }
 
+void code_createframe(void) {
+    fprintf(output_stream, "CREATEFRAME\n");
+}
+
+void code_pushframe(void) {
+    fprintf(output_stream, "PUSHFRAME\n");
+}
+
+void code_popframe(void) {
+    fprintf(output_stream, "POPFRAME\n");
+}
+
+void code_defvar(const char *frame, const char *name) {
+    fprintf(output_stream, "DEFVAR %s@%s\n", frame, name);
+}
+
+void code_call(const char *name) {
+    fprintf(output_stream, "CALL $%s\n", name);
+}
+
+void code_pop_tmp(void) {
+    fprintf(output_stream, "POPS GF@tmp1\n");
+}
+
 int code_next_label(void) {
     label_count++;
     return label_count;

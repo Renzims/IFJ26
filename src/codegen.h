@@ -24,6 +24,13 @@ void code_push_nil(void);
 void code_push_var(const char *frame, const char *name);
 void code_pop_var(const char *frame, const char *name);
 
+void code_createframe(void);
+void code_pushframe(void);
+void code_popframe(void);
+void code_defvar(const char *frame, const char *name);
+void code_call(const char *name);
+void code_pop_tmp(void);
+
 int code_next_label(void);
 void code_label(const char *name, int id);
 void code_jump(const char *name, int id);
