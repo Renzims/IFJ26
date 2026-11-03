@@ -41,6 +41,10 @@ void code_eqs(void);
 void code_ands(void);
 void code_ors(void);
 void code_nots(void);
+void code_ltes(void);
+void code_gtes(void);
+void code_neqs(void);
+void code_int2floats_below(void);
 
 void code_int2floats(void);
 void code_float2ints(void);

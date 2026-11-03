@@ -123,6 +123,25 @@ void code_ands(void) { fprintf(output_stream, "ANDS\n"); }
 void code_ors(void) { fprintf(output_stream, "ORS\n"); }
 void code_nots(void) { fprintf(output_stream, "NOTS\n"); }
 
+void code_neqs(void) {
+    code_eqs();
+    code_nots();
+}
+void code_ltes(void) {
+    code_gts();
+    code_nots();
+}
+void code_gtes(void) {
+    code_lts();
+    code_nots();
+}
+
+void code_int2floats_below(void) {
+    fprintf(output_stream, "POPS GF@tmp1\n");
+    fprintf(output_stream, "INT2FLOATS\n");
+    fprintf(output_stream, "PUSHS GF@tmp1\n");
+}
+
 void code_int2floats(void) { fprintf(output_stream, "INT2FLOATS\n"); }
 void code_float2ints(void) { fprintf(output_stream, "FLOAT2INTS\n"); }
 
