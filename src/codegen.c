@@ -183,15 +183,21 @@ void code_built(void) {
     fprintf(output_stream, "RETURN\n");
 }
 
-void code_generate(void) {
+void code_start(const char *main) {
     if (!output_stream) return;
 
     fprintf(output_stream, ".IFJcode26\n");
-
     fprintf(output_stream, "DEFVAR GF@tmp1\n");
     fprintf(output_stream, "DEFVAR GF@tmp2\n");
     fprintf(output_stream, "DEFVAR GF@res\n\n");
 
+    fprintf(output_stream, "CREATEFRAME\n");
+    fprintf(output_stream, "CALL $%s\n", main);
+
     fprintf(output_stream, "EXIT int@0\n");
+}
+
+void code_end(void) {
+    if (!output_stream) return;
     code_built();
 }

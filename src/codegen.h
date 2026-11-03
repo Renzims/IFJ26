@@ -6,7 +6,8 @@
 
 void code_init(FILE *out);
 
-void code_generate(void);
+void code_start(const char *main);
+void code_end(void);
 
 void code_print_int(long long val);
 void code_print_db(double val);
