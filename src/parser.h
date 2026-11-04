@@ -9,6 +9,10 @@ typedef struct {
   Scanner_struct scanner;
   Token_struct token;
   int indent;
+  Token_struct peek;
+  int peek_indent;
+  int has_peek;
+  char *save;
 } Parser_struct;
 void parser_struct_init(Parser_struct *parser_struct);
 int parser_struct_next(Parser_struct *parser_struct);
@@ -22,5 +26,10 @@ int parser_struct_var(Parser_struct *parser_struct, int call);
 int parser_struct_assign(Parser_struct *parser_struct, int call);
 int parser_struct_ret(Parser_struct *parser_struct, int call);
 int parser_struct_expr_stmt(Parser_struct *parser_struct);
+int parser_struct_if(Parser_struct *parser_struct);
+int parser_struct_while(Parser_struct *parser_struct);
+int parser_struct_stmt(Parser_struct *parser_struct);
+int parser_struct_block(Parser_struct *parser_struct, int indent);
+int parser_struct_body(Parser_struct *parser_struct, int indent);
 void parser_struct_free(Parser_struct *parser_struct);
 #endif
