@@ -29,6 +29,7 @@ void code_pushframe(void);
 void code_popframe(void);
 void code_defvar(const char *frame, const char *name);
 void code_call(const char *name);
+void code_return(void);
 void code_pop_tmp(void);
 
 int code_next_label(void);
@@ -42,6 +43,7 @@ void code_subs(void);
 void code_muls(void);
 void code_divs(void);
 void code_idivs(void);
+void code_concats(void);
 
 void code_lts(void);
 void code_gts(void);

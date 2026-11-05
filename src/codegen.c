@@ -107,6 +107,10 @@ void code_call(const char *name) {
     fprintf(output_stream, "CALL $%s\n", name);
 }
 
+void code_return(void) {
+    fprintf(output_stream, "RETURN\n");
+}
+
 void code_pop_tmp(void) {
     fprintf(output_stream, "POPS GF@tmp1\n");
 }
@@ -166,6 +170,13 @@ void code_int2floats_below(void) {
     fprintf(output_stream, "PUSHS GF@tmp1\n");
 }
 
+void code_concats(void) {
+    fprintf(output_stream, "POPS GF@tmp2\n");
+    fprintf(output_stream, "POPS GF@tmp1\n");
+    fprintf(output_stream, "CONCAT GF@res GF@tmp1 GF@tmp2\n");
+    fprintf(output_stream, "PUSHS GF@res\n");
+}
+
 void code_int2floats(void) { fprintf(output_stream, "INT2FLOATS\n"); }
 void code_float2ints(void) { fprintf(output_stream, "FLOAT2INTS\n"); }
 
@@ -203,6 +214,17 @@ void code_built(void) {
         "JUMPIFNEQ $&readDouble_ok LF@ret nil@nil\n"
         "MOVE LF@ret float@0x0p+0\n"
         "LABEL $&readDouble_ok\n"
+        "PUSHS LF@ret\n"
+        "POPFRAME\n"
+        "RETURN\n";
+
+        "\n# Built-in: chr(i: Int)\n"
+        "LABEL $chr\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@i\n"
+        "POPS LF@i\n"
+        "DEFVAR LF@ret\n"
+        "INT2CHAR LF@ret LF@i\n"
         "PUSHS LF@ret\n"
         "POPFRAME\n"
         "RETURN\n";
