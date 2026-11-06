@@ -5,10 +5,12 @@
 #ifndef Parser_h
 #define Parser_h
 #include "scanner.h"
+#include "ast.h"
 typedef struct {
   Scanner_struct scanner;
   Token_struct token;
   int indent;
+  Ast_struct *expr;
   Token_struct peek;
   int peek_indent;
   int has_peek;

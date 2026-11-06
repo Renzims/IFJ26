@@ -15,6 +15,7 @@ void parser_struct_init(Parser_struct *parser_struct) {
   token_struct_init(&parser_struct->token);
   token_struct_init(&parser_struct->peek);
   parser_struct->indent = 0;
+  parser_struct->expr = 0;
   parser_struct->peek_indent = 0;
   parser_struct->has_peek = 0;
   parser_struct->save = 0;
@@ -181,17 +182,9 @@ int parser_struct_term(Parser_struct *parser_struct) {
   Token_struct *token = &parser_struct->token;
   switch (token->token) {
   case Token_id:
-  case Token_string:
-    return parser_struct_next(parser_struct);
-  case Token_int:
-    if (token->string == 0 || strcmp(token->string, "Int") == 0) {
-      return 2;
-    }
-    return parser_struct_next(parser_struct);
-  case Token_double:
-    if (token->string == 0 || strcmp(token->string, "Double") == 0) {
-      return 2;
-    }
+  case Token_num:
+  case Token_dec:
+  case Token_str:
     return parser_struct_next(parser_struct);
   case Token_lparen: {
     int er = parser_struct_next(parser_struct);
@@ -578,5 +571,6 @@ void parser_struct_free(Parser_struct *parser_struct) {
     return;
   }
   free(parser_struct->save);
+  ast_struct_free(parser_struct->expr);
   scanner_struct_free(&parser_struct->scanner);
 }
