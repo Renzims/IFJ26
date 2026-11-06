@@ -111,6 +111,16 @@ void code_return(void) {
     fprintf(output_stream, "RETURN\n");
 }
 
+void code_fbegin(const char *name) {
+    fprintf(output_stream, "\nLABEL $%s\n", name);
+    fprintf(output_stream, "PUSHFRAME\n");
+}
+
+void code_fend(void) {
+    fprintf(output_stream, "POPFRAME\n");
+    fprintf(output_stream, "RETURN\n");
+}
+
 void code_pop_tmp(void) {
     fprintf(output_stream, "POPS GF@tmp1\n");
 }
@@ -346,7 +356,7 @@ void code_built(void) {
         "PUSHS LF@ret\n"
         "POPFRAME\n"
         "RETURN\n"
-        
+
         "\n# Built-in: print(x: Any)\n"
         "LABEL $print\n"
         "PUSHFRAME\n"
@@ -367,21 +377,23 @@ void code_built(void) {
     fputs(built_code, output_stream);
 }
 
-void code_start(const char *main) {
+void code_start(void) {
     if (!output_stream) return;
 
     fprintf(output_stream, ".IFJcode26\n");
     fprintf(output_stream, "DEFVAR GF@tmp1\n");
     fprintf(output_stream, "DEFVAR GF@tmp2\n");
-    fprintf(output_stream, "DEFVAR GF@res\n\n");
-
-    fprintf(output_stream, "CREATEFRAME\n");
-    fprintf(output_stream, "CALL $%s\n", main);
-
-    fprintf(output_stream, "EXIT int@0\n");
+    fprintf(output_stream, "DEFVAR GF@res\n");
+    fprintf(output_stream, "JUMP $&entry\n");
 }
 
-void code_end(void) {
+void code_end(const char *main) {
     if (!output_stream) return;
+
+    printf(output_stream, "\nLABEL $&entry\n");
+    fprintf(output_stream, "CREATEFRAME\n");
+    fprintf(output_stream, "CALL $%s\n", main);
+    printf(output_stream, "EXIT int@0\n");
+
     code_built();
 }

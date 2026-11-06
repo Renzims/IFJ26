@@ -6,8 +6,11 @@
 
 void code_init(FILE *out);
 
-void code_start(const char *main);
-void code_end(void);
+void code_start(void);
+void code_end(const char *main);
+
+void code_fbegin(const char *name);
+void code_fend(void);
 
 void code_print_int(long long val);
 void code_print_db(double val);
