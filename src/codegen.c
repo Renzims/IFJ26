@@ -153,6 +153,14 @@ void code_subs(void) { fprintf(output_stream, "SUBS\n"); }
 void code_muls(void) { fprintf(output_stream, "MULS\n"); }
 void code_divs(void) { fprintf(output_stream, "DIVS\n"); }
 void code_idivs(void) { fprintf(output_stream, "IDIVS\n"); }
+void code_negs_int(void) {
+    fprintf(output_stream, "PUSHS int@-1\n");
+    fprintf(output_stream, "MULS\n");
+}
+void code_negs_db(void) {
+    fprintf(output_stream, "PUSHS float@-0x1p+0\n");
+    fprintf(output_stream, "MULS\n");
+}
 
 void code_lts(void) { fprintf(output_stream, "LTS\n"); }
 void code_gts(void) { fprintf(output_stream, "GTS\n"); }

@@ -46,6 +46,8 @@ void code_subs(void);
 void code_muls(void);
 void code_divs(void);
 void code_idivs(void);
+void code_negs_int(void);
+void code_negs_db(void);
 void code_concats(void);
 
 void code_lts(void);
