@@ -66,6 +66,7 @@ void code_call(const char *name);
 void code_return(void);
 void code_pop_tmp(void);
 
+int code_next_scope(void);
 int code_next_label(void);
 void code_label(const char *name, int id);
 void code_jump(const char *name, int id);
