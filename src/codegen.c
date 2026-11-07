@@ -103,6 +103,18 @@ void code_defvar(const char *frame, const char *name) {
     fprintf(output_stream, "DEFVAR %s@%s\n", frame, name);
 }
 
+void code_defvar_scoped(const char *name, int scope_id) {
+    fprintf(output_stream, "DEFVAR LF@%s_%d\n", name, scope_id);
+}
+
+void code_push_var_scoped(const char *name, int scope_id) {
+    fprintf(output_stream, "PUSHS LF@%s_%d\n", name, scope_id);
+}
+
+void code_defvar_scoped(const char *name, int scope_id) {
+    fprintf(output_stream, "POPS LF@%s_%d\n", name, scope_id);
+}
+
 void code_call(const char *name) {
     fprintf(output_stream, "CALL $%s\n", name);
 }
@@ -232,6 +244,18 @@ void code_built(void) {
         "JUMPIFNEQ $&readDouble_ok LF@ret nil@nil\n"
         "MOVE LF@ret float@0x0p+0\n"
         "LABEL $&readDouble_ok\n"
+        "PUSHS LF@ret\n"
+        "POPFRAME\n"
+        "RETURN\n"
+
+        "\n# Built-in: readBoolean()\n"
+        "LABEL $readBoolean\n"
+        "PUSHFRAME\n"
+        "DEFVAR LF@ret\n"
+        "READ LF@ret bool\n"
+        "JUMPIFNEQ $&readBool_ok LF@ret nil@nil\n"
+        "MOVE LF@ret bool@false\n"
+        "LABEL $&readBool_ok\n"
         "PUSHS LF@ret\n"
         "POPFRAME\n"
         "RETURN\n"
@@ -398,10 +422,10 @@ void code_start(void) {
 void code_end(const char *main) {
     if (!output_stream) return;
 
-    printf(output_stream, "\nLABEL $&entry\n");
+    fprintf(output_stream, "\nLABEL $&entry\n");
     fprintf(output_stream, "CREATEFRAME\n");
     fprintf(output_stream, "CALL $%s\n", main);
-    printf(output_stream, "EXIT int@0\n");
+    fprintf(output_stream, "EXIT int@0\n");
 
     code_built();
 }
