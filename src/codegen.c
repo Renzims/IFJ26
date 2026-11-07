@@ -150,7 +150,7 @@ void code_fend(void) {
         body_stream = NULL;
         output_stream = main_stream;
     }
-    
+
     fprintf(output_stream, "POPFRAME\n");
     fprintf(output_stream, "RETURN\n");
 }
@@ -231,6 +231,58 @@ void code_concats(void) {
 
 void code_int2floats(void) { fprintf(output_stream, "INT2FLOATS\n"); }
 void code_float2ints(void) { fprintf(output_stream, "FLOAT2INTS\n"); }
+
+void code_binop(Ops o, Types l, Types r) {
+    if(o == OP_ADD && l == TYPE_STR && r == TYPE_STR) {
+        code_concats();
+        return;
+    }
+
+    if (l == TYPE_INT && r == TYPE_DB) {
+        code_int2floats_below();
+        l = TYPE_DB;
+    }
+    else if (l == TYPE_DB && r == TYPE_INT) {
+        code_int2floats();
+        r = TYPE_DB;
+    }
+    switch (o) {
+        case OP_ADD: code_adds(); break;
+        case OP_SUB: code_subs(); break;
+        case OP_MUL: code_muls(); break;
+        case OP_DIV:
+        if (l == TYPE_INT && r == TYPE_INT) {
+            code_idivs();
+        }
+        else {
+            code_divs();
+        }
+        break;
+        case OP_LT: code_lts(); break;
+        case OP_GT: code_gts(); break;
+        case OP_LTE: code_ltes(); break;
+        case OP_GTE: code_gtes(); break;
+        case OP_EQ: code_eqs(); break;
+        case OP_NEQ: code_neqs(); break;
+        case OP_AND: code_ands(); break;
+        case OP_OR: code_ors(); break;
+        default: break;
+    }
+}
+
+void code_unop(Ops o, Types t) {
+    if (o == OP_NOT) {
+        code_nots();
+    }
+    else if (o == OP_NEG) {
+        if (t == TYPE_INT) {
+            code_negs_int();
+        }
+        else if (t == TYPE_DB) {
+            code_negs_db();
+        }
+    }
+}
 
 void code_built(void) {
     static const char built_code[] =

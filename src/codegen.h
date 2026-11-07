@@ -4,6 +4,34 @@
 #include <stdbool.h>
 #include <stdio.h>
 
+typedef enum {
+    TYPE_INT,
+    TYPE_DB,
+    TYPE_STR,
+    TYPE_BOOL,
+    TYPE_NIL
+} Types;
+
+typedef enum {
+    OP_ADD,
+    OP_SUB,
+    OP_MUL,
+    OP_DIV,
+    OP_LT,
+    OP_GT,
+    OP_LTE,
+    OP_GTE,
+    OP_EQ,
+    OP_NEQ,
+    OP_AND,
+    OP_OR,
+    OP_NEG,
+    OP_NOT
+} Ops;
+
+void code_binop(Ops o, Types l, Types r);
+void code_unop(Ops o, Types t);
+
 void code_init(FILE *out);
 
 void code_start(void);
