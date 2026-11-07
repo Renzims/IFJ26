@@ -170,6 +170,27 @@ void code_jump_ifneq(const char *name, int id) {
     fprintf(output_stream, "JUMPIFNEQ $&%s_%d GF@tmp1 bool@true\n", name, id);
 }
 
+void code_short_and(int id){
+    fprintf(output_stream, "POPS GF@tmp1\n");
+    fprintf(output_stream, "JUMPIFNEQ $&and_false_%d GF@tmp1 bool@true\n", id);
+}
+void code_end_and(int id){
+    fprintf(output_stream, "JUMP $&and_end_%d\n", id);
+    fprintf(output_stream, "LABEL $&and_false_%d\n", id);
+    fprintf(output_stream, "PUSHS bool@false\n");
+    fprintf(output_stream, "LABEL $&and_end_%d\n", id);
+}
+void code_short_or(int id){
+    fprintf(output_stream, "POPS GF@tmp1\n");
+    fprintf(output_stream, "JUMPIFEQ $&or_true_%d GF@tmp1 bool@true\n", id);
+}
+void code_short_and(int id){
+    fprintf(output_stream, "JUMP $&or_end_%d\n", id);
+    fprintf(output_stream, "LABEL $&or_true_%d\n", id);
+    fprintf(output_stream, "PUSHS bool@true\n");
+    fprintf(output_stream, "LABEL $&or_end_%d\n", id);
+}
+
 void code_adds(void) { fprintf(output_stream, "ADDS\n"); }
 void code_subs(void) { fprintf(output_stream, "SUBS\n"); }
 void code_muls(void) { fprintf(output_stream, "MULS\n"); }

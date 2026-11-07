@@ -72,6 +72,10 @@ void code_label(const char *name, int id);
 void code_jump(const char *name, int id);
 void code_jump_ifeq(const char *name, int id);
 void code_jump_ifneq(const char *name, int id);
+void code_short_and(int id);
+void code_end_and(int id);
+void code_short_or(int id);
+void code_end_or(int id);
 
 void code_adds(void);
 void code_subs(void);
