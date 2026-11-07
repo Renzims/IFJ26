@@ -105,19 +105,19 @@ void code_popframe(void) {
 
 void code_defvar(const char *frame, const char *name) {
     FILE *target = (main_stream != NULL) ? main_stream : output_stream;
-    fprintf(output_stream, "DEFVAR %s@%s\n", frame, name);
+    fprintf(target, "DEFVAR %s@%s\n", frame, name);
 }
 
 void code_defvar_scoped(const char *name, int scope_id) {
     FILE *target = (main_stream != NULL) ? main_stream : output_stream;
-    fprintf(output_stream, "DEFVAR LF@%s_%d\n", name, scope_id);
+    fprintf(target, "DEFVAR LF@%s_%d\n", name, scope_id);
 }
 
 void code_push_var_scoped(const char *name, int scope_id) {
     fprintf(output_stream, "PUSHS LF@%s_%d\n", name, scope_id);
 }
 
-void code_defvar_scoped(const char *name, int scope_id) {
+void code_pop_var_scoped(const char *name, int scope_id) {
     fprintf(output_stream, "POPS LF@%s_%d\n", name, scope_id);
 }
 
@@ -130,10 +130,10 @@ void code_return(void) {
 }
 
 void code_fbegin(const char *name) {
-    fprintf(output_stream, "\nLABEL $%s\n", name);
-    fprintf(output_stream, "PUSHFRAME\n");
+    fprintf(main_stream, "\nLABEL $%s\n", name);
+    fprintf(main_stream, "PUSHFRAME\n");
 
-    body_stream = temp();
+    body_stream = tmpfile();
     if (body_stream != NULL) {
         output_stream = body_stream;
     }
