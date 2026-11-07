@@ -1,6 +1,8 @@
 #include "codegen.h"
 
 static FILE *output_stream = NULL;
+static FILE *main_stream = NULL;
+static FILE *body_stream = NULL;
 static int label_count = 0;
 
 void code_init(FILE *out) {
@@ -10,6 +12,8 @@ void code_init(FILE *out) {
     else {
         output_stream = stdout;
     }
+    main_stream = output_stream;
+    body_stream = NULL;
 }
 
 void code_print_int(long long val) {
@@ -100,10 +104,12 @@ void code_popframe(void) {
 }
 
 void code_defvar(const char *frame, const char *name) {
+    FILE *target = (main_stream != NULL) ? main_stream : output_stream;
     fprintf(output_stream, "DEFVAR %s@%s\n", frame, name);
 }
 
 void code_defvar_scoped(const char *name, int scope_id) {
+    FILE *target = (main_stream != NULL) ? main_stream : output_stream;
     fprintf(output_stream, "DEFVAR LF@%s_%d\n", name, scope_id);
 }
 
@@ -126,9 +132,25 @@ void code_return(void) {
 void code_fbegin(const char *name) {
     fprintf(output_stream, "\nLABEL $%s\n", name);
     fprintf(output_stream, "PUSHFRAME\n");
+
+    body_stream = temp();
+    if (body_stream != NULL) {
+        output_stream = body_stream;
+    }
 }
 
 void code_fend(void) {
+    if (body_stream != NULL) {
+        rewind(body_stream);
+        int i;
+        while ((i = fgetc(body_stream)) != EOF) {
+            fputc(i, main_stream);
+        }
+        fclose(body_stream);
+        body_stream = NULL;
+        output_stream = main_stream;
+    }
+    
     fprintf(output_stream, "POPFRAME\n");
     fprintf(output_stream, "RETURN\n");
 }
