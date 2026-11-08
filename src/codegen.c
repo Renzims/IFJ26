@@ -36,8 +36,9 @@ static void emit(const char *fmt, ...) {
     char buf[512];
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, ap);
+    int n = vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
+    if (n < 0 || (size_t)n >= sizeof(buf)) exit(99);
     for (int i = 0; buf[i] != '\0'; i++) {
         put_char(buf[i]);
     }
@@ -101,7 +102,7 @@ void code_pop_var(const char *name, const int scope_id) {
     emit("POPS LF@%s_%d", name, scope_id);
 }
 void code_defvar(const char *name, const int scope_id) {
-    fprintf(output_stream, "DEFVAR LF@%s_%d", name, scope_id);
+    fprintf(output_stream, "DEFVAR LF@%s_%d\n", name, scope_id);
 }
 void code_pop_tmp(void) {
     emit("POPS GF@tmp1");
@@ -118,8 +119,8 @@ void code_return(void) {
 }
 
 void code_fbegin(const char *name) {
-    fprintf(output_stream, "\nLABEL $%s", name);
-    fprintf(output_stream, "PUSHFRAME");
+    fprintf(output_stream, "\nLABEL $%s\n", name);
+    fprintf(output_stream, "PUSHFRAME\n");
     b_len = 0;
     b_func = true;
 }
