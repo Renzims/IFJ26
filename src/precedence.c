@@ -5,8 +5,7 @@
 #include "precedence.h"
 #include "ast.h"
 #include "error.h"
-#include <limits.h>
-#include <stdlib.h>
+#define P_MAX 1024
 enum {
   P_end,
   P_val,
@@ -25,7 +24,7 @@ typedef struct {
   Token op;
   unsigned int line;
   unsigned int column;
-  Ast_struct *ast;
+  int ast;
 } Precedence_item;
 char precedence_table[9][9] = {
     {0, '<', '<', 0, '<', '<', '<', '<', '<'},
@@ -73,29 +72,15 @@ int precedence_class(Token t, int want) {
   }
   return -1;
 }
-int precedence_push(Precedence_item **stack, int *n, int *capacity,
-                    Precedence_item item) {
-  if (*n == *capacity) {
-    int size = 16;
-    if (*capacity > 0) {
-      if (*capacity > INT_MAX / 2) {
-        return Error_internal;
-      }
-      size = *capacity * 2;
-    }
-    Precedence_item *ptr =
-        realloc(*stack, (size_t)size * sizeof(Precedence_item));
-    if (ptr == 0) {
-      return Error_internal;
-    }
-    *stack = ptr;
-    *capacity = size;
+int precedence_push(Precedence_item *stack, int *n, Precedence_item item) {
+  if (*n >= P_MAX) {
+    return Error_internal;
   }
-  (*stack)[*n] = item;
+  stack[*n] = item;
   (*n)++;
   return Error_ok;
 }
-int precedence_reduce(Precedence_item *stack, int *n) {
+int precedence_reduce(Parser_struct *parser_struct, Precedence_item *stack, int *n) {
   int start = *n - 1;
   while (start > 0 && !stack[start].mark) {
     start--;
@@ -104,17 +89,17 @@ int precedence_reduce(Precedence_item *stack, int *n) {
     return Error_syntax;
   }
   int count = *n - start;
-  Ast_struct *ast = 0;
+  int ast = 0;
   if (count == 1 && stack[start].sym == P_val) {
     ast = stack[start].ast;
   } else if (count == 2 && stack[start].sym == P_unary &&
              stack[start + 1].sym == P_expr) {
-    ast = ast_struct_new(Ast_unary, stack[start].op, 0, 0,
+    ast = ast_struct_new(&parser_struct->ast, Ast_unary, stack[start].op, 0, 0,
                          stack[start].line, stack[start].column);
     if (ast == 0) {
       return Error_internal;
     }
-    ast->right = stack[start + 1].ast;
+    parser_struct->ast.data[ast].right = stack[start + 1].ast;
     stack[start + 1].ast = 0;
   } else if (count == 3 && stack[start].sym == P_expr &&
              stack[start + 2].sym == P_expr &&
@@ -122,13 +107,13 @@ int precedence_reduce(Precedence_item *stack, int *n) {
               stack[start + 1].sym == P_rel ||
               stack[start + 1].sym == P_add ||
               stack[start + 1].sym == P_mul)) {
-    ast = ast_struct_new(Ast_binary, stack[start + 1].op, 0, 0,
+    ast = ast_struct_new(&parser_struct->ast, Ast_binary, stack[start + 1].op, 0, 0,
                          stack[start + 1].line, stack[start + 1].column);
     if (ast == 0) {
       return Error_internal;
     }
-    ast->left = stack[start].ast;
-    ast->right = stack[start + 2].ast;
+    parser_struct->ast.data[ast].left = stack[start].ast;
+    parser_struct->ast.data[ast].right = stack[start + 2].ast;
     stack[start].ast = 0;
     stack[start + 2].ast = 0;
   } else if (count == 3 && stack[start].sym == P_open &&
@@ -146,10 +131,9 @@ int precedence_reduce(Precedence_item *stack, int *n) {
   return Error_ok;
 }
 int precedence_struct_parse(Parser_struct *parser_struct) {
-  Precedence_item *stack = 0;
+  Precedence_item stack[P_MAX];
   Precedence_item item;
   int n = 0;
-  int cap = 0;
   int er = Error_ok;
   int want = 1;
   int paren = 0;
@@ -165,7 +149,7 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
   item.op = Token_eof;
   item.line = 0;
   item.column = 0;
-  er = precedence_push(&stack, &n, &cap, item);
+  er = precedence_push(stack, &n, item);
   if (er != Error_ok) {
     return er;
   }
@@ -177,7 +161,7 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
     if (want == 1) {
       if (b == P_close && stack[n - 1].sym == P_open) {
         stack[n - 1].sym = P_val;
-        stack[n - 1].ast = ast_struct_new(
+        stack[n - 1].ast = ast_struct_new(&parser_struct->ast, 
             Ast_unit, Token_type_unit, 0, 0,
             stack[n - 1].line, stack[n - 1].column);
         if (stack[n - 1].ast == 0) {
@@ -214,7 +198,6 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
     if (relation == 0) {
       if (stack[top].sym == P_end && b == P_end && n == 2 &&
           stack[1].sym == P_expr) {
-        ast_struct_free(parser_struct->expr);
         parser_struct->expr = stack[1].ast;
         stack[1].ast = 0;
         er = Error_ok;
@@ -224,7 +207,7 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
       break;
     }
     if (relation == '>') {
-      er = precedence_reduce(stack, &n);
+      er = precedence_reduce(parser_struct, stack, &n);
       if (er != Error_ok) {
         break;
       }
@@ -253,7 +236,7 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
       } else if (item.op == Token_str) {
         kind = Ast_str;
       }
-      item.ast = ast_struct_new(kind, item.op, parser_struct->token.string,
+      item.ast = ast_struct_new(&parser_struct->ast, kind, item.op, parser_struct->token.string,
                                 parser_struct->token.length, item.line,
                                 item.column);
       if (item.ast == 0) {
@@ -261,9 +244,8 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
         break;
       }
     }
-    er = precedence_push(&stack, &n, &cap, item);
+    er = precedence_push(stack, &n, item);
     if (er != Error_ok) {
-      ast_struct_free(item.ast);
       break;
     }
     if (b == P_open) {
@@ -281,9 +263,5 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
       break;
     }
   }
-  for (int i = 0; i < n; i++) {
-    ast_struct_free(stack[i].ast);
-  }
-  free(stack);
   return er;
 }
