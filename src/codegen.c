@@ -8,12 +8,40 @@ static FILE *output_stream = NULL;
 static int scope_count = 0;
 static int label_count = 0;
 
+static char *b_buf = NULL;
+static size_t b_len = 0;
+static size_t b_cap = 0;
+static bool b_func = false;
+
+static void put_char(char c) {
+    if (!b_func) {
+        fputc(c, output_stream);
+        return;
+    }
+    if (b_len + 1 >= b_cap) {
+       if (b_cap == 0) {
+        b_cap = 1024;
+       }
+       else {
+        b_cap = b_cap * 2;
+       }
+       char *tmp = (char *)realloc(b_buf, b_cap);
+       if (tmp == NULL) exit(99);
+       b_buf = tmp;
+    }
+    b_buf[b_len++] = c;
+}
+
 static void emit(const char *fmt, ...) {
+    char buf[512];
     va_list ap;
     va_start(ap, fmt);
-    vfprintf(output_stream, fmt, ap);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    fputc('\n', output_stream);
+    for (int i = 0; buf[i] != '\0'; i++) {
+        put_char(buf[i]);
+    }
+    put_char('\n');
 }
 
 void code_init(FILE *out) {
@@ -23,6 +51,8 @@ void code_init(FILE *out) {
     else {
         output_stream = stdout;
     }
+    b_func = false;
+    b_len = 0;
 }
 
 void code_push_int(long long val) {
@@ -44,27 +74,34 @@ void code_push_nil(void) {
 }
 
 void code_push_str(const char *str) {
-    fputs("PUSHS string@", output_stream);
+    const char *prefix = "PUSHS string@";
+    for (int i = 0; prefix[i] != '\0'; i++) {
+        put_char(prefix[i]);
+    }
     for (; str != NULL && *str != '\0'; str++) {
         unsigned char c = (unsigned char)*str;
         if (c <= 32 || c == '#' || c == '\\') {
-            fprintf(output_stream, "\\%03d", (int)c);
+            char esc[5];
+            snprintf(esc, sizeof(esc), "\\%03d", (int)c);
+            for (int i = 0; esc[i] != '\0'; i++) {
+                put_char(esc[i]);
+            }
         }
         else {
-            fputc(c, output_stream);
+            put_char((char)c);
         }
     }
-    fputc('\n', output_stream);
+    put_char('\n');
 }
 
-void code_push_var(const char *name, const int *scope_id) {
+void code_push_var(const char *name, const int scope_id) {
     emit("PUSHS LF@%s_%d", name, scope_id);
 }
-void code_pop_var(const char *name, const int *scope_id) {
+void code_pop_var(const char *name, const int scope_id) {
     emit("POPS LF@%s_%d", name, scope_id);
 }
-void code_defvar(const char *name, const int *scope_id) {
-    emit("DEFVAR LF@%s_%d", name, scope_id);
+void code_defvar(const char *name, const int scope_id) {
+    fprintf(output_stream, "DEFVAR LF@%s_%d", name, scope_id);
 }
 void code_pop_tmp(void) {
     emit("POPS GF@tmp1");
@@ -81,12 +118,19 @@ void code_return(void) {
 }
 
 void code_fbegin(const char *name) {
-    emit("\nLABEL $%s", name);
-    emit("PUSHFRAME");
+    fprintf(output_stream, "\nLABEL $%s", name);
+    fprintf(output_stream, "PUSHFRAME");
+    b_len = 0;
+    b_func = true;
 }
 
 void code_fend(void) {
     code_return();
+    b_func = false;
+    if (b_buf != NULL && b_len > 0) {
+        fwrite(b_buf, 1, b_len, output_stream);
+    }
+    b_len = 0;
 }
 
 int code_next_scope(void) {
@@ -106,12 +150,12 @@ void code_jump(const char *name, int id) {
     emit("JUMP $&%s_%d", name, id);
 }
 
-void code_jump_ifeq(const char *name, int id) {
+void code_jump_if_true(const char *name, int id) {
     emit("POPS GF@tmp1");
     emit("JUMPIFEQ $&%s_%d GF@tmp1 bool@true", name, id);
 }
 
-void code_jump_ifneq(const char *name, int id) {
+void code_jump_if_false(const char *name, int id) {
     emit("POPS GF@tmp1");
     emit("JUMPIFNEQ $&%s_%d GF@tmp1 bool@true", name, id);
 }
@@ -171,10 +215,10 @@ void code_binop(Ops o, Types l, Types r) {
         } break;
         case OP_LT: emit("LTS"); break;
         case OP_GT: emit("GTS"); break;
-        case OP_LTE: emit("GTS"); emit("NOTS") break;
-        case OP_GTE: emit("LTS"); emit("NOTS") break;
+        case OP_LTE: emit("GTS"); emit("NOTS"); break;
+        case OP_GTE: emit("LTS"); emit("NOTS"); break;
         case OP_EQ: emit("EQS"); break;
-        case OP_NEQ: emit("EQS"); emit("NOTS") break;
+        case OP_NEQ: emit("EQS"); emit("NOTS"); break;
         default: break;
     }
 }
@@ -196,8 +240,6 @@ void code_unop(Ops o, Types t) {
 
 
 void code_start(void) {
-    if (!output_stream) return;
-
     emit(".IFJcode26");
     emit("DEFVAR GF@tmp1");
     emit("DEFVAR GF@tmp2");
@@ -206,11 +248,13 @@ void code_start(void) {
 }
 
 void code_end(const char *main) {
-    if (!output_stream) return;
-
     emit("\nLABEL $&entry");
     code_call(main);
     emit("EXIT int@0");
 
     fputs(builtins_code, output_stream);
+
+    free(b_buf);
+    b_buf = NULL;
+    b_cap = 0;
 }

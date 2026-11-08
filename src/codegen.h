@@ -52,8 +52,8 @@ int code_next_scope(void);
 int code_next_label(void);
 void code_label(const char *name, int id);
 void code_jump(const char *name, int id);
-void code_jump_ifeq(const char *name, int id);
-void code_jump_ifneq(const char *name, int id);
+void code_jump_if_true(const char *name, int id);
+void code_jump_if_false(const char *name, int id);
 
 void code_short_and(int id);
 void code_end_and(int id);
