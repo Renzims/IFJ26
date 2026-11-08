@@ -297,15 +297,14 @@ int scanner_struct_number(Scanner_struct *scanner_struct, Token_struct *token,
     }
     scanner_struct_next(scanner_struct);
   }
-
   if (symbol_check(scanner_struct->c)) {
     return Error_lexical;
   }
   if (is_double) {
-    token_struct_set(token, Token_double, scanner_struct->string,
+    token_struct_set(token, Token_dec, scanner_struct->string,
                      scanner_struct->length, line, column);
   } else {
-    token_struct_set(token, Token_int, scanner_struct->string,
+    token_struct_set(token, Token_num, scanner_struct->string,
                      scanner_struct->length, line, column);
   }
   return Error_ok;
@@ -495,7 +494,7 @@ int scanner_struct_multi_l(Scanner_struct *scanner_struct, Token_struct *token,
           }
           scanner_struct->length = 0;
         }
-        token_struct_set(token, Token_string, scanner_struct->string,
+        token_struct_set(token, Token_str, scanner_struct->string,
                          scanner_struct->length, line, column);
         return Error_ok;
       }
@@ -532,7 +531,7 @@ int scanner_struct_string(Scanner_struct *scanner_struct, Token_struct *token,
       return er;
     }
     scanner_struct->length = 0;
-    token_struct_set(token, Token_string, scanner_struct->string, 0, line,
+    token_struct_set(token, Token_str, scanner_struct->string, 0, line,
                      column);
     return Error_ok;
   }
@@ -577,7 +576,7 @@ int scanner_struct_string(Scanner_struct *scanner_struct, Token_struct *token,
     }
     scanner_struct->length = 0;
   }
-  token_struct_set(token, Token_string, scanner_struct->string,
+  token_struct_set(token, Token_str, scanner_struct->string,
                    scanner_struct->length, line, column);
   return Error_ok;
 }

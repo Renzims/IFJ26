@@ -43,9 +43,11 @@ typedef enum {
   Token_not_equal,
   Token_less_equal,
   Token_greater_equal,
-  Token_main
+  Token_main,
+  Token_num,
+  Token_dec,
+  Token_str
 } Token;
-
 typedef struct {
   Token token;
   char *string;
