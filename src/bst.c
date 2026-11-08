@@ -1,7 +1,11 @@
+#define  _POSIX_C_SOURCE 200809L
 #include "bst.h"
+#include "types.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdbool.h>
+
 
 // Init the root to NULL
 void bst_init(bst_node_t **root) {
@@ -75,67 +79,74 @@ static bst_node_t *rotate_left(bst_node_t *x) {
   return y;
 }
 
-static bst_node_t *internal_insert(bst_node_t *node, const char *key,
+static bool internal_insert(bst_node_t **node, const char *key,
                                    SymbolData data) {
 
   // Perform standard insertion
-  if (node == NULL) {
+  if (*node == NULL) {
     bst_node_t *new_node = (bst_node_t *)malloc(sizeof(bst_node_t));
     if (!new_node)
-      return NULL; // alloc fail
+      return false; // alloc fail
 
     new_node->key = strdup(key);
+    if(new_node->key == NULL){
+	free(new_node);
+	return false;
+    }
     new_node->data = data;
     new_node->height = 1;
     new_node->left = NULL;
     new_node->right = NULL;
-    return new_node;
+    *node = new_node;
   }
 
-  int cmp = strcmp(key, node->key);
+  int cmp = strcmp(key, (*node)->key);
   if (cmp < 0) {
-    node->left = internal_insert(node->left, key, data);
+    if(internal_insert(&(*node)->left, key, data) == false)
+	    return false;
   } else if (cmp > 0) {
-    node->right = internal_insert(node->right, key, data);
+    if(internal_insert(&(*node)->right, key, data) == false)
+	    return false;
   } else {
     // Key matches - update variable
-    node->data = data;
-    return node;
+    (*node)->data = data;
+    return true;
   }
 
-  update_height(node);
+  update_height(*node);
 
-  int balance = get_balance(node);
+  int balance = get_balance(*node);
 
   // Left Left case
-  if (balance > 1 && get_balance(node->left) >= 0)
-    return rotate_right(node);
+  if (balance > 1 && get_balance((*node)->left) >= 0)
+    *node = rotate_right(*node);
 
   // Right Right case
-  if (balance < -1 && get_balance(node->right) <= 0)
-    return rotate_left(node);
+  else if (balance < -1 && get_balance((*node)->right) <= 0)
+    *node = rotate_left(*node);
 
   // Left Right case
-  if (balance > 1 && get_balance(node->left) < 0) {
-    node->left = rotate_left(node->left);
-    return rotate_right(node);
+  else if (balance > 1 && get_balance((*node)->left) < 0) {
+    (*node)->left = rotate_left((*node)->left);
+    *node = rotate_right(*node);
   }
 
   // Right Left case
-  if (balance < -1 && get_balance(node->right) < 0) {
-    node->right = rotate_right(node->right);
-    return rotate_left(node);
+  else if (balance < -1 && get_balance((*node)->right) > 0) {
+    (*node)->right = rotate_right((*node)->right);
+    *node = rotate_left(*node);
   }
 
-  return node;
+  return true;
 }
 
-void bst_insert(bst_node_t **root, const char *key, SymbolData data) {
+bool bst_insert(bst_node_t **root, const char *key, SymbolData data) {
   if (root == NULL || key == NULL) {
-    return;
+    return false;
   }
 
-  *root = internal_insert(*root, key, data);
+  return internal_insert(root, key, data);
+
 }
 
 // Free the tree recursively

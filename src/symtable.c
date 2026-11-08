@@ -10,16 +10,17 @@ symtable_t *symtable_init() {
   return st;
 }
 
-void symtable_scope_push(symtable_t *st) {
+bool symtable_scope_push(symtable_t *st) {
   if (!st)
-    return;
+    return false;
   scope_t *new_scope = malloc(sizeof(scope_t));
   if (!new_scope)
-    return;
+    return false;
 
   bst_init(&(new_scope->root));
   new_scope->next = st->top;
   st->top = new_scope;
+  return true;
 }
 
 void symtable_scope_pop(symtable_t *st) {
@@ -32,10 +33,10 @@ void symtable_scope_pop(symtable_t *st) {
   free(tmp);
 }
 
-void symtable_insert(symtable_t *st, const char *key, SymbolData data) {
+bool symtable_insert(symtable_t *st, const char *key, SymbolData data) {
   if (!st || !st->top)
-    return;
-  bst_insert(&(st->top->root), key, data);
+    return false;
+  return bst_insert(&(st->top->root), key, data);
 }
 
 bool symtable_lookup(symtable_t *st, const char *key, SymbolData *out_data) {

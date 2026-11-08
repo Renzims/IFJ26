@@ -12,7 +12,7 @@ typedef enum {
   Error_redefinition = 4,
   Error_type = 6,
   Error_argument = 5,
-  Error_immutatble = 7,
+  Error_immutable = 7,
   Error_semantic = 10,
   Error_internal = 99
 } Error_codes;
