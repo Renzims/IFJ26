@@ -37,7 +37,16 @@ typedef enum {
   Token_import,
   Token_type_unit,
   Token_val,
-  Token_var
+  Token_var,
+  Token_lparen,
+  Token_rparen,
+  Token_colon,
+  Token_comma,
+  Token_semicolon,
+  Token_not_equal,
+  Token_less_equal,
+  Token_greater_equal,
+  Token_main
 } Token;
 
 typedef struct {
