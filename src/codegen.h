@@ -100,6 +100,4 @@ void code_int2floats_below(void);
 void code_int2floats(void);
 void code_float2ints(void);
 
-void code_built(void);
-
 #endif
