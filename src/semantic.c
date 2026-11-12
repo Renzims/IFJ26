@@ -29,9 +29,9 @@ int sem_check_var_decl(symtable_t *st, const char *name, bool is_mutable, Symbol
   if(!st || !name){
 	  return Error_internal;
   }
-  // Err4: Redefinition inside the exact same lcoal scope block level
+  // Err4: Redefinition inside the exact same local scope block level
   if (symtable_lookup_local(st, name, &existing)) {
-    fprintf(stderr, "Semnatic Error: Variable '%s' redefined in this scope.\n",
+    fprintf(stderr, "Semantic Error: Variable '%s' redefined in this scope.\n",
             name);
     return Error_redefinition;
   }
@@ -65,8 +65,14 @@ int sem_check_var_decl(symtable_t *st, const char *name, bool is_mutable, Symbol
   SymbolData new_var;
   new_var.type = effective_type;
   new_var.is_mutable = is_mutable;
+  new_var.id = 0;
 
-  if(!symtable_insert(st, name, new_var)){
+  Sym_insert_result ins = symtable_insert(st, name, new_var, NULL);
+  if(ins == Sym_insert_duplicate){
+	  fprintf(stderr, "Semantic Error: variable '%s' redefined\n", name);
+	  return Error_redefinition;
+  }
+  if(ins == Sym_insert_nomem || ins == Sym_insert_no_scope){
 	  fprintf(stderr, "Semantic Error: symtable_insert failed\n");
 	  return Error_internal;
   }
@@ -113,14 +119,14 @@ int sem_check_var_usage(symtable_t *st, const char *name,
 
   // Err 3: Look up var across all parent/local scope layers
   if (!symtable_lookup(st, name, &var_data)) {
-    fprintf(stderr, "Semanting Error: Using undefined variable '%s'.\n", name);
+    fprintf(stderr, "Semantic Error: Using undefined variable '%s'.\n", name);
     return Error_undefined;
   }
   *out_type = var_data.type;
   return Error_ok;
 }
 
-// Excpressions and mathematical ops check
+// Expressions and mathematical ops check
 // Evals binary rules
 int sem_check_binary_op(BinaryOp op, SymbolType left, SymbolType right,
 		SymbolType *out){

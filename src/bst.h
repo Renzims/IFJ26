@@ -1,16 +1,7 @@
 #ifndef BST_H
 #define BST_H
-#include "types.h"
+#include "symbol.h"
 #include <stdbool.h>
-
-typedef Types SymbolType;
-
-// Struct for symbol attribs
-// TODO ADT
-typedef struct{
-	SymbolType type;
-	bool is_mutable;
-}SymbolData;
 
 // Struct for each node
 typedef struct bst_node{
