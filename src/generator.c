@@ -2,15 +2,61 @@
  * IFJ26 Compiler
  * Author: Viktor Vasyliev (xvasylv00)
  */
+#define _POSIX_C_SOURCE 200809L
 #include "generator.h"
 #include "codegen.h"
 #include "error.h"
 #include "semantic.h"
 #include "symtable.h"
 #include <stdlib.h>
+#include <string.h>
 
 static symtable_t *st = NULL;
 static Types cur_fout = Type_unit;
+
+static FuncInfo *add_func(const char *name, Types ret, int pcount) {
+    FuncInfo *fn = calloc(1, sizeof(FuncInfo));
+    if (fn == NULL) {
+        return NULL;
+    }
+    fn->name = strdup(name);
+    fn->param_count = pcount;
+    fn->declared_return = ret;
+    fn->has_declared_return = (ret != Type_none);
+    if (pcount > 0) {
+        fn->param_names = calloc((size_t)pcount, sizeof(char *));
+        fn->param_types = calloc((size_t)pcount, sizeof(SymbolType));
+    }
+    if (symtable_func_insert(st, fn) != Sym_insert_ok) {
+        symtable_func_free(fn);
+        return NULL;
+    }
+    return fn;
+}
+
+static void add_builtin(const char *name, Types ret, int n, Types t0, Types t1, Types t2) {
+    FuncInfo *fn = add_func(name, ret, n);
+    if (fn == NULL) {
+        return;
+    }
+    if (n > 0) fn->param_types[0] = t0;
+    if (n > 1) fn->param_types[1] = t1;
+    if (n > 2) fn->param_types[2] = t2;
+}
+
+static void init_builtins(void) {
+    add_builtin("readLine", Type_string, 0, Type_none, Type_none, Type_none);
+    add_builtin("readInt", Type_int, 0, Type_none, Type_none, Type_none);
+    add_builtin("readDouble", Type_double, 0, Type_none, Type_none, Type_none);
+    add_builtin("readBoolean", Type_bool, 0, Type_none, Type_none, Type_none);
+    add_builtin("chr", Type_string, 1, Type_int, Type_none, Type_none);
+    add_builtin("toInt", Type_int, 1, Type_double, Type_none, Type_none);
+    add_builtin("strLength", Type_int, 1, Type_string, Type_none, Type_none);
+    add_builtin("toStr", Type_string, 1, Type_none, Type_none, Type_none);
+    add_builtin("print", Type_unit, 1, Type_none, Type_none, Type_none);
+    add_builtin("ord", Type_int, 2, Type_string, Type_int, Type_none);
+    add_builtin("subStr", Type_string, 3, Type_string, Type_int, Type_int);
+}
 
 static void clean_num(char *s) {
     if (s == NULL) {
@@ -50,6 +96,38 @@ static int check_expr(Ast_tree *tree, int id) {
         case Ast_dec: n->type = Type_double; return Error_ok;
         case Ast_str: n->type = Type_string; return Error_ok;
         case Ast_unit: n->type = Type_unit; return Error_ok;
+        case Ast_call: {
+            FuncInfo *fn = symtable_func_lookup(st, n->text);
+            if (fn == NULL) {
+                return Error_undefined;
+            }
+            int idx = 0;
+            for (int arg = n->left; arg != 0; arg = tree->data[arg].next) {
+                int e = check_expr(tree, arg);
+                if (e != Error_ok) {
+                    return e;
+                }
+                if (idx < fn->param_count && fn->param_types[idx] != Type_none) {
+                   Types exp_t = fn->param_types[idx];
+                   Types arg_t = tree->data[arg].type;
+                   if (exp_t != arg_t && !(exp_t == Type_double && arg_t == Type_int)) {
+                    return Error_type;
+                   }
+                }
+                idx ++;
+            }
+            if (idx != fn->param_count) {
+                return Error_type;
+            }
+            n->type = fn->declared_return;
+            if (n->type == Type_none) {
+                n->type = fn->inferred_return;
+            }
+            if (n->type == Type_none) {
+                n->type = Type_unit;
+            }
+            return Error_ok;
+        }
         case Ast_id: {
             int e = sem_check_var_usage(st, n->text, &n->type);
             if (e != Error_ok) {
@@ -86,7 +164,7 @@ static int check_expr(Ast_tree *tree, int id) {
     }
 }
 
-static int check_block(Ast_tree *tree, int block_id, bool push_scope) {
+static int check_block(Ast_tree *tree, int block_id, bool push_scope, FuncInfo *cur_fn) {
     if (block_id <= 0 || block_id > tree->count) {
         return Error_internal;
     }
@@ -123,23 +201,35 @@ static int check_block(Ast_tree *tree, int block_id, bool push_scope) {
         }
         else if (s->kind == Ast_expr_stmt) {
             e = check_expr(tree, s->left);
+            if (e == Error_ok && s->next == 0 && cur_fn != NULL && !cur_fn->has_declared_return) {
+                cur_fn->inferred_return = tree->data[s->left].type;
+            }
+        }
+        else if (s->kind == Ast_call) {
+            e = check_expr(tree, stmt);
+            if (e == Error_ok && s->next == 0 && cur_fn != NULL && !cur_fn->has_declared_return) {
+                cur_fn->inferred_return = s->type;
+            }
         }
         else if (s->kind == Ast_ret && s->left != 0) {
             e = check_expr(tree, s->left);
+            if (e == Error_ok && cur_fn != NULL && !cur_fn->has_declared_return) {
+                cur_fn->inferred_return = tree->data[s->left].type;
+            }
         }
         else if (s->kind == Ast_while) {
             e = check_expr(tree, s->left);
             if (e == Error_ok) {
-                e = check_block(tree, s->body, true);
+                e = check_block(tree, s->body, true, cur_fn);
             }
         }
         else if (s->kind == Ast_if) {
             e = check_expr(tree, s->left);
             if (e == Error_ok) {
-                e = check_block(tree, s->body, true);
+                e = check_block(tree, s->body, true, cur_fn);
             }
             if (e == Error_ok) {
-                e = check_block(tree, s->other, true);
+                e = check_block(tree, s->other, true, cur_fn);
             }
         }
         if (e != Error_ok) {
@@ -153,6 +243,27 @@ static int check_block(Ast_tree *tree, int block_id, bool push_scope) {
         symtable_scope_pop(st);
     }
     return Error_ok;
+}
+
+static int check_func(Ast_tree *tree, int f_id) {
+    Ast_struct *fn_node = &tree->data[f_id];
+    FuncInfo *fn = symtable_func_lookup(st, fn_node->text);
+    if (fn == NULL || !symtable_scope_push(st)) {
+        return Error_internal;
+    }
+    for (int p = fn_node->left; p != 0; p = tree->data[p].next) {
+        SymbolData d = {tree->data[p].type, false, 0};
+        if (symtable_insert(st, tree->data[p].text, d, &tree->data[p].right) != Sym_insert_ok) {
+            symtable_scope_pop(st);
+            return Error_redefinition;
+        }
+    }
+    int e = check_block(tree, fn_node->body, false, fn);
+    symtable_scope_pop(st);
+    if (fn_node->type == Type_none && !fn_node->is_main && fn->inferred_return != Type_none) {
+        fn_node->type = fn->inferred_return;
+    }
+    return e;
 }
 
 static void emit_defvars(Ast_tree *tree, int block_id) {
@@ -174,6 +285,14 @@ static void emit_defvars(Ast_tree *tree, int block_id) {
     }
 }
 
+static void pop_params(Ast_tree *tree, int p) {
+    if (p == 0) {
+        return;
+    }
+    pop_params(tree, tree->data[p].next);
+    code_pop_var(tree->data[p].text, tree->data[p].right);
+}
+
 static void gen_expr(Ast_tree *tree, int id) {
     Ast_struct *n = &tree->data[id];
     switch (n->kind) {
@@ -191,6 +310,21 @@ static void gen_expr(Ast_tree *tree, int id) {
         case Ast_unit:
             code_push_nil();
             break;
+        case Ast_call: {
+            FuncInfo *fn = symtable_func_lookup(st, n->text);
+            int idx = 0;
+            for (int arg = n->left; arg != 0; arg = tree->data[arg].next) {
+                gen_expr(tree, arg);
+                if (fn != NULL && idx < fn->param_count &&
+                    fn->param_types[idx] == Type_double &&
+                    tree->data[arg].type == Type_int) {
+                    code_int2floats();
+                }
+                idx++;
+            }
+            code_call(n->text);
+            break;
+        }
         case Ast_id:
             code_push_var(n->text, n->right);
             break;
@@ -228,14 +362,18 @@ static void gen_block(Ast_tree *tree, int block_id, bool keep_last) {
                 code_push_nil();
             }
         }
-        else if (s->kind == Ast_expr_stmt) {
-            gen_expr(tree, s->left);
+        else if (s->kind == Ast_expr_stmt || s->kind == Ast_call) {
+            int expr_id = stmt;
+            if (s->kind == Ast_expr_stmt) {
+                expr_id = s->left;
+            }
+            gen_expr(tree, expr_id);
             if (keep_last && is_last) {
                 if (cur_fout == Type_unit) {
                     code_pop_tmp();
                     code_push_nil();
                 }
-                else if (cur_fout == Type_double && tree->data[s->left].type == Type_int) {
+                else if (cur_fout == Type_double && tree->data[expr_id].type == Type_int) {
                     code_int2floats();
                 }
             }
@@ -292,30 +430,46 @@ int generate(Ast_tree *tree) {
     if (tree == NULL || tree->root <= 0) {
         return Error_internal;
     }
-    const char *main_name = NULL;
-    for (int f = tree->data[tree->root].body; f != 0; f = tree->data[f].next) {
-        if (tree->data[f].is_main && tree->data[f].text != NULL) {
-            main_name = tree->data[f].text;
-            break;
-        }
-    }
-    if (main_name == NULL) {
-        return Error_undefined;
-    }
     st = symtable_init();
     if (st == NULL) {
         return Error_internal;
     }
+    init_builtins();
+
+    const char *main_name = NULL;
     for (int f = tree->data[tree->root].body; f != 0; f = tree->data[f].next) {
-        if (!symtable_scope_push(st)) {
-            symtable_free(st);
-            return Error_internal;
+        Ast_struct *fn_node = &tree->data[f];
+        if (fn_node->is_main && fn_node->text != NULL) {
+            main_name = fn_node->text;
         }
-        int e = check_block(tree, tree->data[f].body, false);
-        symtable_scope_pop(st);
-        if (e != Error_ok) {
+        int pcount = 0;
+        for (int p = fn_node->left; p != 0; p = tree->data[p].next) {
+            pcount++;
+        }
+        FuncInfo *fn = add_func(fn_node->text, fn_node->type, pcount);
+        if (fn == NULL) {
             symtable_free(st);
-            return e;
+            return Error_redefinition;
+        }
+        int idx = 0;
+        for (int p = fn_node->left; p != 0; p = tree->data[p].next) {
+            fn->param_types[idx++] = tree->data[p].type;
+        }
+    }
+    if (main_name == NULL) {
+        symtable_free(st);
+        return Error_undefined;
+    }
+    for (int pass = 0; pass < 2; pass++) {
+        for (int f = tree->data[tree->root].body; f != 0; f = tree->data[f].next) {
+            if ((pass == 0 && !tree->data[f].is_main) ||
+                (pass == 1 && tree->data[f].is_main)) {
+                int e = check_func(tree, f);
+                if (e != Error_ok) {
+                    symtable_free(st);
+                    return e;
+                }
+            }
         }
     }
     code_init(stdout);
@@ -329,7 +483,11 @@ int generate(Ast_tree *tree) {
         }
 
         code_fbegin(fn->text);
+        for (int p = fn->left; p != 0; p = tree->data[p].next) {
+            code_defvar(tree->data[p].text, tree->data[p].right);
+        }
         emit_defvars(tree, fn->body);
+        pop_params(tree, fn->left);
         gen_block(tree, fn->body, true);
         code_fend();
     }
