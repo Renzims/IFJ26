@@ -14,7 +14,9 @@
 static symtable_t *st = NULL;
 static Types cur_fout = Type_unit;
 
-static FuncInfo *add_func(const char *name, Types ret, int pcount) {
+static int check_func(Ast_tree *tree, int f_id);
+
+static FuncInfo *add_func(const char *name, Types ret, int pcount, int node_id) {
     FuncInfo *fn = calloc(1, sizeof(FuncInfo));
     if (fn == NULL) {
         return NULL;
@@ -22,7 +24,9 @@ static FuncInfo *add_func(const char *name, Types ret, int pcount) {
     fn->name = strdup(name);
     fn->param_count = pcount;
     fn->declared_return = ret;
+    fn->inferred_return = Type_none;
     fn->has_declared_return = (ret != Type_none);
+    fn->ast_node = node_id;
     if (pcount > 0) {
         fn->param_names = calloc((size_t)pcount, sizeof(char *));
         fn->param_types = calloc((size_t)pcount, sizeof(SymbolType));
@@ -35,10 +39,11 @@ static FuncInfo *add_func(const char *name, Types ret, int pcount) {
 }
 
 static void add_builtin(const char *name, Types ret, int n, Types t0, Types t1, Types t2) {
-    FuncInfo *fn = add_func(name, ret, n);
+    FuncInfo *fn = add_func(name, ret, n, 0);
     if (fn == NULL) {
         return;
     }
+    fn->checked = true;
     if (n > 0) fn->param_types[0] = t0;
     if (n > 1) fn->param_types[1] = t1;
     if (n > 2) fn->param_types[2] = t2;
@@ -86,6 +91,22 @@ static BinaryOp get_binop(Token op) {
     }
 }
 
+static int check_ret_type(FuncInfo *fn, Types t) {
+    if (fn == NULL) {
+        return Error_ok;
+    }
+    if (fn->has_declared_return) {
+        if (fn->declared_return == t || (fn->declared_return == Type_double && t == Type_int)) {
+            return Error_ok;
+        }
+        return Error_type;
+    }
+    if (fn->inferred_return != Type_double) {
+        fn->inferred_return = t;
+    }
+    return Error_ok;
+}
+
 static int check_expr(Ast_tree *tree, int id) {
     if (id <= 0 || id > tree->count) {
         return Error_internal;
@@ -101,6 +122,12 @@ static int check_expr(Ast_tree *tree, int id) {
             if (fn == NULL) {
                 return Error_undefined;
             }
+            if (!fn->checked && !fn->checking && fn->ast_node > 0) {
+                int ce = check_func(tree, fn->ast_node);
+                if (ce != Error_ok) {
+                    return ce;
+                }
+            }
             int idx = 0;
             for (int arg = n->left; arg != 0; arg = tree->data[arg].next) {
                 int e = check_expr(tree, arg);
@@ -111,13 +138,13 @@ static int check_expr(Ast_tree *tree, int id) {
                    Types exp_t = fn->param_types[idx];
                    Types arg_t = tree->data[arg].type;
                    if (exp_t != arg_t && !(exp_t == Type_double && arg_t == Type_int)) {
-                    return Error_type;
+                    return Error_argument;
                    }
                 }
                 idx ++;
             }
             if (idx != fn->param_count) {
-                return Error_type;
+                return Error_argument;
             }
             n->type = fn->declared_return;
             if (n->type == Type_none) {
@@ -164,15 +191,24 @@ static int check_expr(Ast_tree *tree, int id) {
     }
 }
 
-static int check_block(Ast_tree *tree, int block_id, bool push_scope, FuncInfo *cur_fn) {
+static int check_block(Ast_tree *tree, int block_id, bool push_scope, FuncInfo *cur_fn, bool is_tail) {
     if (block_id <= 0 || block_id > tree->count) {
         return Error_internal;
     }
     if (push_scope && !symtable_scope_push(st)) {
         return Error_internal;
     }
-    for (int stmt = tree->data[block_id].body; stmt != 0; stmt = tree->data[stmt].next) {
+    int stmt = tree->data[block_id].body;
+    if (stmt == 0 && is_tail) {
+        int e = check_ret_type(cur_fn, Type_unit);
+        if (push_scope) {
+            symtable_scope_pop(st);
+        }
+        return e;
+    }
+    for (; stmt != 0; stmt = tree->data[stmt].next) {
         Ast_struct *s = &tree->data[stmt];
+        bool last_in_func = is_tail && (s->next == 0);
         int e = Error_ok;
         if (s->kind == Ast_var) {
             e = check_expr(tree, s->left);
@@ -186,6 +222,9 @@ static int check_block(Ast_tree *tree, int block_id, bool push_scope, FuncInfo *
                 s->type = d.type;
                 s->right = d.id;
             }
+            if (e == Error_ok && last_in_func) {
+                e = check_ret_type(cur_fn, Type_unit);
+            }
         }
         else if (s->kind == Ast_assign) {
             e = check_expr(tree, s->left);
@@ -198,38 +237,56 @@ static int check_block(Ast_tree *tree, int block_id, bool push_scope, FuncInfo *
                 s->type = d.type;
                 s->right = d.id;
             }
+            if (e == Error_ok && last_in_func) {
+                e = check_ret_type(cur_fn, Type_unit);
+            }
         }
         else if (s->kind == Ast_expr_stmt) {
             e = check_expr(tree, s->left);
-            if (e == Error_ok && s->next == 0 && cur_fn != NULL && !cur_fn->has_declared_return) {
-                cur_fn->inferred_return = tree->data[s->left].type;
+            if (e == Error_ok && last_in_func) {
+                e = check_ret_type(cur_fn, tree->data[s->left].type);
             }
         }
         else if (s->kind == Ast_call) {
             e = check_expr(tree, stmt);
-            if (e == Error_ok && s->next == 0 && cur_fn != NULL && !cur_fn->has_declared_return) {
-                cur_fn->inferred_return = s->type;
+           if (e == Error_ok && last_in_func) {
+                e = check_ret_type(cur_fn, s->type);
             }
         }
-        else if (s->kind == Ast_ret && s->left != 0) {
-            e = check_expr(tree, s->left);
-            if (e == Error_ok && cur_fn != NULL && !cur_fn->has_declared_return) {
-                cur_fn->inferred_return = tree->data[s->left].type;
+        else if (s->kind == Ast_ret) {
+            Types rt = Type_unit;
+            if (s->left != 0) {
+                e = check_expr(tree, s->left);
+                if (e == Error_ok) {
+                    rt = tree->data[s->left].type;
+                }
+            }
+            if (e == Error_ok) {
+                e = check_ret_type(cur_fn, rt);
             }
         }
         else if (s->kind == Ast_while) {
             e = check_expr(tree, s->left);
+            if (e == Error_ok && tree->data[s->left].type != Type_bool) {
+                e = Error_type;
+            }
             if (e == Error_ok) {
-                e = check_block(tree, s->body, true, cur_fn);
+                e = check_block(tree, s->body, true, cur_fn, false);
+            }
+            if (e == Error_ok && last_in_func) {
+                e = check_ret_type(cur_fn, Type_unit);
             }
         }
         else if (s->kind == Ast_if) {
             e = check_expr(tree, s->left);
-            if (e == Error_ok) {
-                e = check_block(tree, s->body, true, cur_fn);
+            if (e == Error_ok && tree->data[s->left].type != Type_bool) {
+                e = Error_type;
             }
             if (e == Error_ok) {
-                e = check_block(tree, s->other, true, cur_fn);
+                e = check_block(tree, s->body, true, cur_fn, last_in_func);
+            }
+            if (e == Error_ok) {
+                e = check_block(tree, s->other, true, cur_fn, last_in_func);
             }
         }
         if (e != Error_ok) {
@@ -248,17 +305,27 @@ static int check_block(Ast_tree *tree, int block_id, bool push_scope, FuncInfo *
 static int check_func(Ast_tree *tree, int f_id) {
     Ast_struct *fn_node = &tree->data[f_id];
     FuncInfo *fn = symtable_func_lookup(st, fn_node->text);
-    if (fn == NULL || !symtable_scope_push(st)) {
+    if (fn == NULL) {
         return Error_internal;
     }
+    if (fn->checked) {
+        return Error_ok;
+    }
+    if (!symtable_scope_push(st)) {
+        return Error_internal;
+    }
+    fn->checking = true;
     for (int p = fn_node->left; p != 0; p = tree->data[p].next) {
         SymbolData d = {tree->data[p].type, false, 0};
         if (symtable_insert(st, tree->data[p].text, d, &tree->data[p].right) != Sym_insert_ok) {
+            fn->checking = false;
             symtable_scope_pop(st);
             return Error_redefinition;
         }
     }
-    int e = check_block(tree, fn_node->body, false, fn);
+    int e = check_block(tree, fn_node->body, false, fn, true);
+    fn->checking = false;
+    fn->checked = true;
     symtable_scope_pop(st);
     if (fn_node->type == Type_none && !fn_node->is_main && fn->inferred_return != Type_none) {
         fn_node->type = fn->inferred_return;
@@ -439,14 +506,26 @@ int generate(Ast_tree *tree) {
     const char *main_name = NULL;
     for (int f = tree->data[tree->root].body; f != 0; f = tree->data[f].next) {
         Ast_struct *fn_node = &tree->data[f];
-        if (fn_node->is_main && fn_node->text != NULL) {
-            main_name = fn_node->text;
-        }
         int pcount = 0;
         for (int p = fn_node->left; p != 0; p = tree->data[p].next) {
             pcount++;
         }
-        FuncInfo *fn = add_func(fn_node->text, fn_node->type, pcount);
+        if (fn_node->is_main) {
+            if (main_name != NULL) {
+                symtable_free(st);
+                return Error_redefinition;
+            }
+            if (pcount > 0) {
+                symtable_free(st);
+                return Error_argument;
+            }
+            if (fn_node->type != Type_none && fn_node->type != Type_unit) {
+                symtable_free(st);
+                return Error_type;
+            }
+            main_name = fn_node->text;
+        }
+        FuncInfo *fn = add_func(fn_node->text, fn_node->type, pcount, f);
         if (fn == NULL) {
             symtable_free(st);
             return Error_redefinition;
