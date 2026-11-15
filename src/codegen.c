@@ -9,7 +9,7 @@
 static FILE *output_stream = NULL;
 static int label_count = 0;
 
-
+//helper to print formated instruction line
 static void emit(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -18,6 +18,7 @@ static void emit(const char *fmt, ...) {
     fputc('\n', output_stream);
 }
 
+//initialize target output stream
 void code_init(FILE *out) {
     if (out != NULL) {
         output_stream = out;
@@ -27,6 +28,7 @@ void code_init(FILE *out) {
     }
 }
 
+//push literals values to the stuck
 void code_push_int(long long val) {
     emit("PUSHS int@%lld", val);
 }
@@ -37,6 +39,7 @@ void code_push_nil(void) {
     emit("PUSHS nil@nil");
 }
 
+//push string literal with IFJcode escape sequences
 void code_push_str(const char *str) {
     fputs("PUSHS string@", output_stream);
     for (; str != NULL && *str != '\0'; str++) {
@@ -51,6 +54,7 @@ void code_push_str(const char *str) {
     fputc('\n', output_stream);
 }
 
+//local frame variable access
 void code_push_var(const char *name, int scope_id) {
     emit("PUSHS LF@%s_%d", name, scope_id);
 }
@@ -64,6 +68,7 @@ void code_pop_tmp(void) {
     emit("POPS GF@tmp1");
 }
 
+//function call and frame managment
 void code_call(const char *name) {
     emit("CREATEFRAME");
     emit("CALL $%s", name);
@@ -83,6 +88,7 @@ void code_fend(void) {
     code_return();
 }
 
+//control flow labels and conditional jumps
 int code_next_label(void) {
     label_count++;
     return label_count;
@@ -105,6 +111,7 @@ void code_int2floats(void) {
     emit("INT2FLOATS");
 }
 
+//stack-based binary operations and implicit int->double conversions
 void code_binop(Token o, Types l, Types r) {
     if(o == Token_plus && l == Type_string && r == Type_string) {
         emit("POPS GF@tmp2");
@@ -145,6 +152,7 @@ void code_binop(Token o, Types l, Types r) {
     }
 }
 
+//unary plus/minus on top of stack
 void code_unop(Token o, Types t) {
     if (o == Token_minus) {
         if (t == Type_int) {
@@ -157,7 +165,7 @@ void code_unop(Token o, Types t) {
     }
 }
 
-
+//emit file header and global temporary variables
 void code_start(void) {
     emit(".IFJcode26");
     emit("DEFVAR GF@tmp1");
@@ -166,6 +174,7 @@ void code_start(void) {
     emit("JUMP $&entry");
 }
 
+//emit entry point and append builtin funcs
 void code_end(const char *main) {
     emit("\nLABEL $&entry");
     code_call(main);

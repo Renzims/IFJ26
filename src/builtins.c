@@ -1,5 +1,11 @@
+/*
+ * IFJ26 Compiler
+ * Author: Viktor Vasyliev (xvasylv00)
+ */
 #include "builtins.h"
 
+//built-in funcs appended at the end of generated program.
+//arguments are passed via data stack, results are pushed back.
 const char builtins_code[] =
     "\n# Built-in: readLine()\n"
     "LABEL $readLine\n"
