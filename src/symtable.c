@@ -103,8 +103,10 @@ void symtable_func_free(FuncInfo *fn){
 	if(fn == NULL)
 		return;
 	free(fn->name);
-	for(int i =0; i < fn->param_count; i++)
-		free(fn->param_names[i]);
+	if(fn->param_names != NULL){
+		for(int i =0; i < fn->param_count; i++)
+			free(fn->param_names[i]);
+	}
 	free(fn->param_names);
 	free(fn->param_types);
 	free(fn);

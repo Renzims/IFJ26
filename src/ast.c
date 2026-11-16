@@ -35,6 +35,7 @@ int ast_struct_new(Ast_tree *tree, Ast kind, Token op, char *text,
   ast->is_var = 0;
   ast->is_main = 0;
   ast->type = Type_none;
+  ast->symbol_id = 0;
   ast->left = 0;
   ast->right = 0;
   ast->body = 0;

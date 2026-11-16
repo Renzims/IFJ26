@@ -36,6 +36,7 @@ typedef struct {
   int is_var;
   int is_main;
   Types type;
+  int symbol_id;
   int left;
   int right;
   int body;

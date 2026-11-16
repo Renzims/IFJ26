@@ -48,23 +48,23 @@ int main() {
 
     printf("--- Test Case 1: Standard Variables ---\n");
     // 1. Declare an integer variable 'a'
-    result = sem_check_var_decl(st, "a", true, Type_int, true, Type_int);
+    result = sem_check_var_decl(st, "a", true, Type_int, true, Type_int, NULL);
     print_test_result("Test declaration 'a'", result, Error_ok);
     assert(result == Error_ok);
 
     // 3. Initialize 'a' with an integer expression value
-    result = sem_check_var_assign(st, "a", Type_int);
+    result = sem_check_var_assign(st, "a", Type_int, NULL);
     print_test_result("Test assign 'a' to Type_int", result, Error_ok);
     assert(result == Error_ok);
 
     // 5. Try to assign a string to an integer variable (Type Mismatch)
-    result = sem_check_var_assign(st, "a", Type_string);
+    result = sem_check_var_assign(st, "a", Type_string, NULL);
     print_test_result("Test Type mismatch on 'a'", result, Error_type);
     assert(result == Error_type);
 
     printf("\n--- Test Case 2: Scoping and Redefinitions ---\n");
     // 1. Try to redefine 'a' in the same global scope
-    result = sem_check_var_decl(st, "a",true, Type_double, true, Type_double);
+    result = sem_check_var_decl(st, "a",true, Type_double, true, Type_double, NULL);
     print_test_result("Test redefinition 'a'", result, Error_redefinition);
     assert(result == Error_redefinition);
 
@@ -73,7 +73,7 @@ int main() {
     printf("[ INFO ] Pushed a new local scope level.\n");
 
     // 3. Shadowing: Declare 'a' as a float in the inner scope
-    result = sem_check_var_decl(st, "a", true, Type_double, true, Type_double);
+    result = sem_check_var_decl(st, "a", true, Type_double, true, Type_double, NULL);
     print_test_result("Test shadowing 'a' as Type_float", result, Error_ok);
     assert(result == Error_ok);
 
@@ -82,38 +82,38 @@ int main() {
     printf("[ INFO ] Popped local scope level.\n");
 
     // 5. Verify the global 'counter' is still an integer and initialized
-    result = sem_check_var_usage(st, "a", &current_type);
+    result = sem_check_var_usage(st, "a", &current_type, NULL);
     assert(current_type == Type_int && "Global definition should remain Type_int");
 
     // Declare 'b', inference
-    result = sem_check_var_decl(st, "v", false, Type_int, false, Type_none);
+    result = sem_check_var_decl(st, "v", false, Type_int, false, Type_none, NULL);
     print_test_result("Test inference declaration 'v'", result, Error_ok);
     assert(result == Error_ok);
 
     SymbolType t = Type_int;
-    result = sem_check_var_usage(st, "v", &t);
+    result = sem_check_var_usage(st, "v", &t, NULL);
     print_test_result("Test usage 'v'", result, Error_ok);
     assert(result == Error_ok);
 
-    result = sem_check_var_assign(st, "v", Type_int);
+    result = sem_check_var_assign(st, "v", Type_int, NULL);
     print_test_result("Test immutable assign 'v'", result, Error_immutable);
     assert(result == Error_immutable);
 
-    result = sem_check_var_decl(st, "d", false, Type_int, true, Type_double);
+    result = sem_check_var_decl(st, "d", false, Type_int, true, Type_double, NULL);
     print_test_result("Test declaration 'd'", result, Error_ok);
     assert(result == Error_ok);
 
-    result = sem_check_var_decl(st, "bad", false, Type_double, true, Type_int);
+    result = sem_check_var_decl(st, "bad", false, Type_double, true, Type_int, NULL);
     print_test_result("Test declaration 'bad'", result, Error_type);
     assert(result == Error_type);
 
-    result = sem_check_var_decl(st, "b", false, Type_bool, false, Type_none);
+    result = sem_check_var_decl(st, "b", false, Type_bool, false, Type_none, NULL);
     print_test_result("Test declaration not infereable 'b'", result, Error_type);
     assert(result == Error_type);
 
     printf("\n--- Test Case 3: Missing Symbols & Expressions ---\n");
     // 1. Try using a variable that was never declared
-    result = sem_check_var_usage(st, "missing_var", &current_type);
+    result = sem_check_var_usage(st, "missing_var", &current_type, NULL);
     print_test_result("Test usage 'missing_var'", result, Error_undefined);
     assert(result == Error_undefined);
 
