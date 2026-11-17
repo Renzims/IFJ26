@@ -1,7 +1,6 @@
 CC = gcc
-CFLAGS= -std=c11 -Wall -Wextra
+CFLAGS = -std=c11 -Wall -Wextra -Isrc
 TARGET = ifj26
-SRC = $(wildcard src/*.c)
 BUILD_DIR = build
 
 SRC = $(wildcard src/*.c)
@@ -17,10 +16,10 @@ all: $(TARGET)
 $(TARGET): $(OBJ)
 	$(CC) $(CFLAGS) $(OBJ) -o $(TARGET)
 
-$(BUILD_DIR)/%.o: src/%.c | $(BUILD_DIR)
+$(BUILD_DIR)/%.o: src/%.c $(HDR) | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/test_%: tests/test_%.c $(LIB_OBJ) | $(BUILD_DIR)
+$(BUILD_DIR)/test_%: tests/test_%.c $(LIB_OBJ) $(HDR) | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $< $(LIB_OBJ) -o $@
 
 $(BUILD_DIR):
