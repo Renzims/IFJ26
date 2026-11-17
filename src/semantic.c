@@ -20,7 +20,7 @@ typedef struct {
 	bool tail_all_unit;	// if tail_if: every branch result is Unit
 }StmtResult;
 static bool is_declarable_type(SymbolType type);
-
+static int check_stmt(SemCtx *ctx, int stmt_id, StmtResult *out);
 static bool is_builtin_name(const char *name){
 	static const char *const builtins[] = {
 		"print", "readLine", "readInt", "readDouble",
@@ -33,6 +33,58 @@ static bool is_builtin_name(const char *name){
 			return true;
 	}
 	return false;
+}
+
+static int token_to_binop(Token token, BinaryOp *out){
+	switch(token){
+		case Token_plus:
+			*out = BinOp_add;
+			break;
+		case Token_minus:
+			*out = BinOp_sub;
+			break;
+		case Token_star:
+			*out = BinOp_mul;
+			break;
+		case Token_slash:
+			*out = BinOp_div;
+			break;
+		case Token_less:
+			*out = BinOp_lt;
+			break;
+		case Token_less_equal:
+			*out = BinOp_le;
+			break;
+		case Token_greater:
+			*out = BinOp_gt;
+			break;
+		case Token_greater_equal:
+			*out = BinOp_ge;
+			break;
+		case Token_equal:
+			*out = BinOp_eq;
+			break;
+		case Token_not_equal:
+			*out = BinOp_neq;
+			break;
+		default:
+			return Error_internal;
+	}
+	return Error_ok;
+}
+
+static int token_to_unop(Token token, UnaryOp *out){
+	switch(token){
+		case Token_plus:
+			*out = UnaOp_plus;
+			break;
+		case Token_minus:
+			*out = UnaOp_minus;
+			break;
+		default:
+			return Error_internal;
+	}
+	return Error_ok;
 }
 
 static int check_main_header(SemCtx *ctx){
@@ -192,7 +244,259 @@ static bool is_assignable(SymbolType declared_type, SymbolType initializer_type)
 		       	(declared_type == Type_double && initializer_type == Type_int));
 }
 
-// When parser encounters a declaration statement
+static int check_block_contents(SemCtx *ctx, int block_id, StmtResult *out){
+	if(ctx == NULL || out == NULL ||
+			block_id <= 0 || block_id > ctx->tree->count)
+		return Error_internal;
+	Ast_struct *block = &ctx->tree->data[block_id];
+	if(block->kind != Ast_block)
+		return Error_internal;
+	StmtResult res = {.type = Type_unit, .falls_through = true};
+
+	for(int id = block->body; id != 0; id = ctx->tree->data[id].next){
+		StmtResult one = {.type = Type_unit, .falls_through = true};
+		int e = check_stmt(ctx, id, &one);
+		if(e != Error_ok)
+			return e;
+		res = one;
+	}
+	*out = res;
+	return Error_ok;
+}
+
+static int check_expr(SemCtx *ctx, int expr_id, SymbolType *out_type){
+	if(ctx == NULL || out_type == NULL ||
+			expr_id <= 0 || expr_id > ctx->tree->count)
+		return Error_internal;
+	Ast_struct *node = &ctx->tree->data[expr_id];
+	SymbolType result = Type_none;
+	int e = Error_ok;
+	switch(ctx->tree->data[expr_id].kind){
+		case Ast_num:
+			result = Type_int;
+			break;
+		case Ast_dec:
+			result = Type_double;
+			break;
+		case Ast_str:
+			result = Type_string;
+			break;
+		case Ast_unit:
+			result = Type_unit;
+			break;
+		case Ast_id:{
+			int symbol_id = 0;
+			e = sem_check_var_usage(ctx->st, node->text, &result, &symbol_id);
+			if(e != Error_ok)
+				return e;
+			node->symbol_id = symbol_id;
+			break;
+			    }
+		case Ast_binary:{
+			SymbolType left, right;
+			e = check_expr(ctx, node->left, &left);
+			if(e != Error_ok)
+				return e;
+			e = check_expr(ctx, node->right, &right);
+			if(e != Error_ok)
+				return e;
+			BinaryOp op;
+			e = token_to_binop(node->op, &op);
+			if(e != Error_ok)
+				return e;
+			e = sem_check_binary_op(op, left, right, &result);
+			if(e != Error_ok)
+				return e;
+			break;	
+				
+				}
+		case Ast_unary:{
+			       SymbolType operand;
+			       e = check_expr(ctx, node->right, &operand);
+			       if(e != Error_ok)
+				       return e;
+			       UnaryOp op;
+			       e = token_to_unop(node->op, &op);
+			       if(e != Error_ok)
+				       return e;
+			       e = sem_check_unary_op(op, operand, &result);
+			       if(e != Error_ok)
+				       return e;
+			       break;
+			       
+			       }
+		default:
+			return Error_internal;
+
+
+			
+	}
+	node->type = result;
+	*out_type = result;
+	return Error_ok;
+
+}
+
+static int check_stmt(SemCtx *ctx, int stmt_id, StmtResult *out){
+	if(stmt_id <= 0 || ctx == NULL || out == NULL)
+		return Error_internal;
+	out->falls_through = true;
+	out->type = Type_unit;
+	Ast_struct *node = &ctx->tree->data[stmt_id];
+	int e = 0;
+        SymbolType out_type;
+	int symbol_id = 0;
+	switch(node->kind){
+		case Ast_var:{
+			e = check_expr(ctx, node->left, &out_type);
+			if(e != Error_ok)
+				return e;
+			
+			e = sem_check_var_decl(ctx->st, node->text, node->is_var != 0,
+				       	out_type, node->type != Type_none,
+				       	node->type, &symbol_id);
+			if(e != Error_ok)
+				return e;
+			node->symbol_id = symbol_id;
+			if(node->type == Type_none)
+				node->type = out_type;
+			return Error_ok;
+			     }
+		case Ast_assign:{
+			e = check_expr(ctx, node->left, &out_type);
+			if(e != Error_ok)
+				return e;
+			e = sem_check_var_assign(ctx->st, node->text, out_type, &symbol_id);
+			if(e != Error_ok)
+				return e;
+			node->symbol_id = symbol_id;
+			return Error_ok;
+				}
+ 			
+		case Ast_expr_stmt:{
+			e = check_expr(ctx, node->left, &out_type);
+			if(e != Error_ok)
+				return e;
+			out->type = out_type;
+			return Error_ok;
+				   }
+		case Ast_call:
+				   return Error_internal;
+		case Ast_ret:{
+			     if(node->left > 0){
+				     e = check_expr(ctx, node->left, &out_type);
+				     if(e != Error_ok)
+					     return e;
+			     }
+			     out->type = Type_unit;
+			     out->falls_through = false;
+			     return Error_ok;
+			     }
+		case Ast_if:{
+			e = check_expr(ctx, node->left, &out_type);
+			if(e != Error_ok)
+				return e;
+			if(out_type != Type_bool)
+				return Error_type;
+			StmtResult body_res = {.falls_through = true};
+			if(!symtable_scope_push(ctx->st))
+				return Error_internal;
+			if(node->body > 0){
+				e = check_block_contents(ctx, node->body, &body_res);
+				if(e != Error_ok){
+					symtable_scope_pop(ctx->st);
+					return e;
+				}
+			}
+			symtable_scope_pop(ctx->st);
+			StmtResult other_res = {.falls_through = 0};
+			if(!symtable_scope_push(ctx->st))
+				return Error_internal;
+			if(node->other > 0){
+				e = check_block_contents(ctx, node->other, &other_res);
+				if(e != Error_ok){
+					symtable_scope_pop(ctx->st);
+					return e;
+				
+				}
+			}
+			symtable_scope_pop(ctx->st);
+			out->falls_through = (body_res.falls_through || other_res.falls_through);
+	                return Error_ok;
+			    }
+
+		case Ast_while:{
+			       e = check_expr(ctx, node->left, &out_type);
+			       if(e != Error_ok)
+				       return e;
+			       if(out_type != Type_bool){
+				       return Error_type;
+			       }
+			       StmtResult body_res = {.falls_through = true};
+			       if(!symtable_scope_push(ctx->st))
+				       return Error_internal;
+			       if(node->body != 0){
+				       e = check_block_contents(ctx, node->body, &body_res);
+				       if(e != 0){
+					       symtable_scope_pop(ctx->st);
+					       return e;
+				       }
+			       }
+			       symtable_scope_pop(ctx->st);
+			       out->falls_through = true;
+			       return Error_ok;
+	       }
+		default:
+			       return Error_internal;
+	}
+	
+}
+static int check_function(SemCtx *ctx, FuncInfo *fn){
+	if(!symtable_scope_push(ctx->st))
+		return Error_internal;
+	Ast_struct *func = &ctx->tree->data[fn->ast_node];
+	int param_id = func->left;
+	for(int i = 0; i < fn->param_count;
+		       	i++, param_id = ctx->tree->data[param_id].next){
+		SymbolData sd = {
+			.type = fn->param_types[i],
+			.is_mutable = false,
+			.id = 0
+		};
+		int symbol_id;
+		Sym_insert_result r =
+			symtable_insert(ctx->st, fn->param_names[i], sd, &symbol_id);
+		if(r != Sym_insert_ok){
+			symtable_scope_pop(ctx->st);
+			return (r == Sym_insert_duplicate) ? Error_redefinition : Error_internal;
+		}
+		ctx->tree->data[param_id].symbol_id = symbol_id;
+	}
+	FuncInfo *prev = ctx->curr;
+	ctx->curr = fn;
+	StmtResult body;
+	int e = check_block_contents(ctx, func->body, &body);
+	symtable_scope_pop(ctx->st);
+	ctx->curr = prev;
+	return e;
+}
+static int check_all_functions(SemCtx *ctx){
+
+	Ast_struct *root = &ctx->tree->data[ctx->tree->root];
+	for(int id = root->body; id != 0; id = ctx->tree->data[id].next){
+		if(ctx->tree->data[id].kind != Ast_func)
+			return Error_internal;
+		FuncInfo *fn = symtable_func_lookup(ctx->st, ctx->tree->data[id].text);
+		if(fn == NULL)
+			return Error_internal;
+		int e = check_function(ctx, fn);
+		if(e != Error_ok)
+			return e;
+	}
+	return Error_ok;
+}
+
+// When parse r encounters a declaration statement
 int sem_check_var_decl(symtable_t *st, const char *name, bool is_mutable, SymbolType initializer_type, bool has_declared_type, SymbolType declared_type, int *out_symbol_id) {
   SymbolData existing;
   
@@ -391,6 +695,8 @@ int sem_check_program(Ast_tree *tree){
 	int e = collect_functions(&ctx);
 	if(e == Error_ok)
 		e = check_main_header(&ctx);
+	if(e == Error_ok)
+		e = check_all_functions(&ctx);
 	symtable_free(ctx.st);
 	return e;
 }
