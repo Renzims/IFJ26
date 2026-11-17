@@ -3,6 +3,14 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#define BUILTIN_MAX_PARAMS 3
+
+typedef struct{
+	const char* name;
+	int param_count;
+	SymbolType params[BUILTIN_MAX_PARAMS]; // Type_none == Any
+	SymbolType result;
+}BuiltinSignature;
 
 typedef struct {
 	Ast_tree *tree;
@@ -21,18 +29,42 @@ typedef struct {
 }StmtResult;
 static bool is_declarable_type(SymbolType type);
 static int check_stmt(SemCtx *ctx, int stmt_id, StmtResult *out);
-static bool is_builtin_name(const char *name){
-	static const char *const builtins[] = {
-		"print", "readLine", "readInt", "readDouble",
-		"toStr", "toInt", "strLength", "subStr", "ord", "chr"
-	};
-	if (name == NULL)
-		return false;
-	for(size_t i = 0; i < sizeof(builtins)/sizeof(builtins[0]); i++){
-		if(strcmp(name, builtins[i]) == 0)
-			return true;
+static int check_call(SemCtx *ctx, int call_id, SymbolType *out_type);
+
+static const BuiltinSignature builtin_signatures[]={
+	{"print",	 1, {Type_none},			Type_unit},
+	{"readLine",	 0, {Type_none},			Type_string},
+	{"readInt",	 0, {Type_none},			Type_int},
+	{"readDouble",	 0, {Type_none},			Type_double},
+	{"toStr",	 1, {Type_none},			Type_string},
+	{"toInt",	 1, {Type_double},			Type_int},
+	{"strLength",	 1, {Type_string},			Type_int},
+	{"subStr",	 3, {Type_string, Type_int, Type_int}, 	Type_string},
+	{"ord",		 2, {Type_string, Type_int},		Type_int},
+	{"chr",		 1, {Type_int},				Type_string}
+};
+
+static const BuiltinSignature *find_builtin(const char *name){
+	if(name == NULL)
+		return NULL;
+	for(size_t i = 0;
+			i < sizeof(builtin_signatures)/sizeof(builtin_signatures[0]);
+			i++){
+		if(strcmp(name, builtin_signatures[i].name) == 0)
+			return &builtin_signatures[i];
 	}
-	return false;
+	return NULL;
+}
+
+static SymbolType function_result_type(const FuncInfo *fn) {
+	    if (fn->has_declared_return)
+		            return fn->declared_return;
+	        if (fn->return_known)
+			        return fn->inferred_return;
+		    return Type_none;
+}
+static bool is_builtin_name(const char *name){
+	return find_builtin(name) != NULL;
 }
 
 static int token_to_binop(Token token, BinaryOp *out){
@@ -325,6 +357,12 @@ static int check_expr(SemCtx *ctx, int expr_id, SymbolType *out_type){
 			       break;
 			       
 			       }
+		case Ast_call:{
+			e = check_call(ctx, expr_id, &result);
+			if(e != Error_ok)
+				return e;
+			break;
+       	      }
 		default:
 			return Error_internal;
 
@@ -337,8 +375,75 @@ static int check_expr(SemCtx *ctx, int expr_id, SymbolType *out_type){
 
 }
 
+static int check_call(SemCtx *ctx, int call_id, SymbolType *out_type){
+	if(ctx == NULL || out_type == NULL ||
+			call_id <= 0 || call_id > ctx->tree->count)
+		return Error_internal;
+
+	Ast_struct *call = &ctx->tree->data[call_id];
+	if(call->kind != Ast_call || call->text == NULL)
+		return Error_internal;
+
+	FuncInfo *fn = symtable_func_lookup(ctx->st, call->text);
+	const BuiltinSignature *builtin = find_builtin(call->text);
+
+	if(fn == NULL && builtin == NULL){
+		fprintf(stderr, "Semantic Error: undefined function '%s'.\n", call->text);
+		return Error_undefined;
+	}
+
+	int expected = (fn != NULL) ? fn->param_count : builtin->param_count;
+
+	// Count arguments
+	int count = 0;
+	for(int arg = call->left; arg != 0; arg = ctx->tree->data[arg].next){
+		if(arg <= 0 || arg > ctx->tree->count)
+			return Error_internal;
+		count++;
+	}
+
+	if(count != expected){
+		fprintf(stderr, "Semantic Error: wrong number of arguments for '%s'.\n",
+				call->text);
+		return Error_argument;
+	}
+
+	int index = 0;
+	for(int arg = call->left; arg != 0; arg = ctx->tree->data[arg].next, index++){
+		SymbolType arg_type = Type_none;
+		int e = check_expr(ctx, arg, &arg_type);
+		if(e != Error_ok)
+			return e;
+
+		SymbolType param_type = (fn != NULL)
+			? fn->param_types[index]
+			: builtin->params[index];
+
+		bool compatible;
+		if(param_type == Type_none){
+			compatible = is_declarable_type(arg_type);
+		}
+		else{
+			// Int -> double
+			compatible = is_assignable(param_type, arg_type);
+		}
+		if(!compatible){
+			fprintf(stderr, "Semantic Error: argument %d of '%s' has incompatible type.\n",
+					index + 1, call->text);
+			return Error_argument;
+		}
+	}
+
+	if(fn != NULL)
+		*out_type = function_result_type(fn);
+	else
+		*out_type = builtin->result;
+	return Error_ok;
+	
+}
+
 static int check_stmt(SemCtx *ctx, int stmt_id, StmtResult *out){
-	if(stmt_id <= 0 || ctx == NULL || out == NULL)
+	if(stmt_id <= 0 || stmt_id > ctx->tree->count || ctx == NULL || out == NULL)
 		return Error_internal;
 	out->falls_through = true;
 	out->type = Type_unit;
@@ -380,8 +485,15 @@ static int check_stmt(SemCtx *ctx, int stmt_id, StmtResult *out){
 			out->type = out_type;
 			return Error_ok;
 				   }
-		case Ast_call:
-				   return Error_internal;
+		case Ast_call:{
+			e = check_call(ctx, stmt_id, &out_type);
+			if(e != Error_ok)
+				return e;
+			out->type = out_type;
+			node->type = out_type;
+
+			return Error_ok;
+			      }
 		case Ast_ret:{
 			     if(node->left > 0){
 				     e = check_expr(ctx, node->left, &out_type);
@@ -398,7 +510,7 @@ static int check_stmt(SemCtx *ctx, int stmt_id, StmtResult *out){
 				return e;
 			if(out_type != Type_bool)
 				return Error_type;
-			StmtResult body_res = {.falls_through = true};
+			StmtResult body_res = {.falls_through = true, .type = Type_unit};
 			if(!symtable_scope_push(ctx->st))
 				return Error_internal;
 			if(node->body > 0){
@@ -409,7 +521,7 @@ static int check_stmt(SemCtx *ctx, int stmt_id, StmtResult *out){
 				}
 			}
 			symtable_scope_pop(ctx->st);
-			StmtResult other_res = {.falls_through = 0};
+			StmtResult other_res = {.falls_through = true, .type = Type_unit};
 			if(!symtable_scope_push(ctx->st))
 				return Error_internal;
 			if(node->other > 0){
@@ -432,7 +544,7 @@ static int check_stmt(SemCtx *ctx, int stmt_id, StmtResult *out){
 			       if(out_type != Type_bool){
 				       return Error_type;
 			       }
-			       StmtResult body_res = {.falls_through = true};
+			       StmtResult body_res = {.falls_through = true, .type = Type_unit};
 			       if(!symtable_scope_push(ctx->st))
 				       return Error_internal;
 			       if(node->body != 0){
