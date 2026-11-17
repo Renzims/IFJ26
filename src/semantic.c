@@ -30,6 +30,9 @@ typedef struct {
 static bool is_declarable_type(SymbolType type);
 static int check_stmt(SemCtx *ctx, int stmt_id, StmtResult *out);
 static int check_call(SemCtx *ctx, int call_id, SymbolType *out_type);
+static int check_function(SemCtx *ctx, FuncInfo *fn);
+static int walk_calls_in_function(SemCtx *ctx, FuncInfo *fn,
+		        FuncInfo **stack, int callee_depth);
 
 static const BuiltinSignature builtin_signatures[]={
 	{"print",	 1, {Type_none},			Type_unit},
@@ -119,6 +122,31 @@ static int token_to_unop(Token token, UnaryOp *out){
 	return Error_ok;
 }
 
+static int check_function_deps(SemCtx *ctx, FuncInfo *fn, FuncInfo **stack, int depth){
+	if(fn->checked)
+		return Error_ok;
+
+	if(fn->checking){
+		// Back edge
+		for(int i = 0; i < depth; i++){
+			if(stack[i] == fn){
+				for(int j = i; j < depth; j++)
+					if(!stack[j]->has_declared_return)
+						return Error_type;
+				return Error_ok;
+			}
+		}
+		return Error_internal;
+	}
+
+	fn->checking = true;
+	stack[depth] = fn;
+	int e = walk_calls_in_function(ctx, fn, stack, depth + 1);
+	fn->checking = false;
+	if(e != Error_ok)
+		return e;
+	return check_function(ctx, fn);
+}
 static int check_main_header(SemCtx *ctx){
 	if(ctx->main_count == 0)
 		return Error_undefined;
@@ -284,17 +312,60 @@ static int check_block_contents(SemCtx *ctx, int block_id, StmtResult *out){
 	if(block->kind != Ast_block)
 		return Error_internal;
 	StmtResult res = {.type = Type_unit, .falls_through = true};
+	bool reachable = true;
 
 	for(int id = block->body; id != 0; id = ctx->tree->data[id].next){
 		StmtResult one = {.type = Type_unit, .falls_through = true};
-		int e = check_stmt(ctx, id, &one);
+		int e = check_stmt(ctx, id, &one);	// Still check unreachable code
 		if(e != Error_ok)
 			return e;
-		res = one;
+		if(reachable){
+			res = one;
+			if(!one.falls_through)
+				reachable = false;
+		}
+	}
+	if(!reachable){
+		res.falls_through = false;
+		res.tail_if = false;
+		res.tail_all_return = false;
+		res.tail_all_unit = false;
 	}
 	*out = res;
 	return Error_ok;
 }
+
+static int finish_function_result(FuncInfo *fn, const StmtResult *body){
+	if(fn->has_declared_return){
+		if(fn->declared_return == Type_unit)
+			return Error_ok;	// value discarded
+		if(!body->falls_through)
+			return Error_ok;	// All paths return
+		if(body->tail_if)
+			return Error_type;	// non-Unit tail if must return in all branches
+		if(!is_assignable(fn->declared_return, body->type))
+			return Error_type;	// Covers unit tail, String/Int mismatch, etc.
+		return Error_ok;
+	}
+	// No declared return - infer
+	if(body->tail_if){
+		if(!body->tail_all_unit)
+			return Error_type;
+		fn->inferred_return = Type_unit;
+	}
+	else{
+		if(!body->falls_through)
+			return Error_type;	//defensive: return was already rejected
+		if(!is_declarable_type(body->type))
+			return Error_type;	// Bool/None cannot be inferred
+		fn->inferred_return = body->type;
+	}
+	fn->return_known = true;
+	if(fn->is_main && fn->inferred_return != Type_unit)
+		return Error_type;	// Mains' effective result must be Unit
+	return Error_ok;
+}
+
 
 static int check_expr(SemCtx *ctx, int expr_id, SymbolType *out_type){
 	if(ctx == NULL || out_type == NULL ||
@@ -434,8 +505,11 @@ static int check_call(SemCtx *ctx, int call_id, SymbolType *out_type){
 		}
 	}
 
-	if(fn != NULL)
+	if(fn != NULL){
 		*out_type = function_result_type(fn);
+		if(*out_type == Type_none)
+			return Error_internal;
+	}
 	else
 		*out_type = builtin->result;
 	return Error_ok;
@@ -443,9 +517,13 @@ static int check_call(SemCtx *ctx, int call_id, SymbolType *out_type){
 }
 
 static int check_stmt(SemCtx *ctx, int stmt_id, StmtResult *out){
-	if(stmt_id <= 0 || stmt_id > ctx->tree->count || ctx == NULL || out == NULL)
+	if(ctx == NULL || out == NULL || stmt_id <= 0 || stmt_id > ctx->tree->count)
 		return Error_internal;
+
 	out->falls_through = true;
+	out->tail_if = false;
+	out->tail_all_return = false;
+	out->tail_all_unit = false;
 	out->type = Type_unit;
 	Ast_struct *node = &ctx->tree->data[stmt_id];
 	int e = 0;
@@ -482,6 +560,8 @@ static int check_stmt(SemCtx *ctx, int stmt_id, StmtResult *out){
 			e = check_expr(ctx, node->left, &out_type);
 			if(e != Error_ok)
 				return e;
+			if(out_type == Type_bool)
+				return Error_type;
 			out->type = out_type;
 			return Error_ok;
 				   }
@@ -495,15 +575,36 @@ static int check_stmt(SemCtx *ctx, int stmt_id, StmtResult *out){
 			return Error_ok;
 			      }
 		case Ast_ret:{
-			     if(node->left > 0){
-				     e = check_expr(ctx, node->left, &out_type);
-				     if(e != Error_ok)
-					     return e;
-			     }
-			     out->type = Type_unit;
-			     out->falls_through = false;
-			     return Error_ok;
-			     }
+			SymbolType ret_type = Type_unit;
+                        if(node->left > 0){
+		   	     e = check_expr(ctx, node->left, &out_type);
+			     if(e != Error_ok)
+			 	    return e;
+			     ret_type = out_type;
+			 }
+			 if(ctx->curr == NULL)
+				 return Error_internal;
+			 if(!ctx->curr->has_declared_return)
+				 return Error_type;	// Any return requires epxlicit return type
+
+			 if(node->left == 0){
+				 if(ctx->curr->declared_return != Type_unit)
+					 return Error_type; // bare return only in Unit
+			 }
+		
+		 	else if(ctx->curr->declared_return == Type_unit){
+			if(!is_declarable_type(ret_type))		
+				return Error_type;	// Value is discarded, but no Bool
+			}
+			 else if(!is_assignable(ctx->curr->declared_return, ret_type))
+				 return Error_type;
+
+			 out->type = Type_unit;
+
+    			 out->falls_through = false;
+
+			 return Error_ok;
+		}
 		case Ast_if:{
 			e = check_expr(ctx, node->left, &out_type);
 			if(e != Error_ok)
@@ -533,7 +634,13 @@ static int check_stmt(SemCtx *ctx, int stmt_id, StmtResult *out){
 				}
 			}
 			symtable_scope_pop(ctx->st);
+			out->type = Type_unit;
 			out->falls_through = (body_res.falls_through || other_res.falls_through);
+			out->tail_if = true;
+			out->tail_all_return = !body_res.falls_through && !other_res.falls_through;
+			out->tail_all_unit = body_res.falls_through && other_res.falls_through &&
+				body_res.type == Type_unit && other_res.type == Type_unit;
+
 	                return Error_ok;
 			    }
 
@@ -564,6 +671,8 @@ static int check_stmt(SemCtx *ctx, int stmt_id, StmtResult *out){
 	
 }
 static int check_function(SemCtx *ctx, FuncInfo *fn){
+	if(fn->checked)
+		return Error_ok;
 	if(!symtable_scope_push(ctx->st))
 		return Error_internal;
 	Ast_struct *func = &ctx->tree->data[fn->ast_node];
@@ -586,26 +695,141 @@ static int check_function(SemCtx *ctx, FuncInfo *fn){
 	}
 	FuncInfo *prev = ctx->curr;
 	ctx->curr = fn;
-	StmtResult body;
+	fn->checking = true;
+	StmtResult body = {.type = Type_unit, .falls_through = false};
 	int e = check_block_contents(ctx, func->body, &body);
+	if(e == Error_ok)
+		e = finish_function_result(fn, &body);
+	fn->checking = false;
+	if(e == Error_ok)
+		fn->checked = true;
 	symtable_scope_pop(ctx->st);
 	ctx->curr = prev;
 	return e;
 }
-static int check_all_functions(SemCtx *ctx){
 
-	Ast_struct *root = &ctx->tree->data[ctx->tree->root];
-	for(int id = root->body; id != 0; id = ctx->tree->data[id].next){
-		if(ctx->tree->data[id].kind != Ast_func)
-			return Error_internal;
-		FuncInfo *fn = symtable_func_lookup(ctx->st, ctx->tree->data[id].text);
-		if(fn == NULL)
-			return Error_internal;
-		int e = check_function(ctx, fn);
-		if(e != Error_ok)
-			return e;
-	}
-	return Error_ok;
+static int check_deps_expr(SemCtx *ctx, int id,
+        FuncInfo **stack, int callee_depth){
+    if(id <= 0 || id > ctx->tree->count)
+        return Error_ok;
+    Ast_struct *node = &ctx->tree->data[id];
+    int e;
+    switch(node->kind){
+        case Ast_call:{
+            FuncInfo *callee = symtable_func_lookup(ctx->st, node->text);
+            if(callee != NULL){
+                e = check_function_deps(ctx, callee, stack, callee_depth);
+                if(e != Error_ok)
+                    return e;
+            }
+            for(int arg = node->left; arg != 0;
+                    arg = ctx->tree->data[arg].next){
+                e = check_deps_expr(ctx, arg, stack, callee_depth);
+                if(e != Error_ok)
+                    return e;
+            }
+            return Error_ok;
+        }
+        case Ast_unary:
+            return check_deps_expr(ctx, node->right, stack, callee_depth);
+        case Ast_binary:
+            e = check_deps_expr(ctx, node->left, stack, callee_depth);
+            if(e != Error_ok)
+                return e;
+            return check_deps_expr(ctx, node->right, stack, callee_depth);
+        default:
+            return Error_ok;
+    }
+}
+
+static int check_deps_block(SemCtx *ctx, int block_id,
+        FuncInfo **stack, int callee_depth);
+
+static int check_deps_stmt(SemCtx *ctx, int id,
+        FuncInfo **stack, int callee_depth){
+    if(id <= 0 || id > ctx->tree->count)
+        return Error_internal;
+    Ast_struct *node = &ctx->tree->data[id];
+    int e;
+    switch(node->kind){
+        case Ast_var:
+        case Ast_assign:
+        case Ast_expr_stmt:
+        case Ast_ret:
+            return check_deps_expr(ctx, node->left, stack, callee_depth);
+        case Ast_call:
+            return check_deps_expr(ctx, id, stack, callee_depth);
+        case Ast_if:
+            e = check_deps_expr(ctx, node->left, stack, callee_depth);
+            if(e != Error_ok)
+                return e;
+            e = check_deps_block(ctx, node->body, stack, callee_depth);
+            if(e != Error_ok)
+                return e;
+            return check_deps_block(ctx, node->other, stack, callee_depth);
+        case Ast_while:
+            e = check_deps_expr(ctx, node->left, stack, callee_depth);
+            if(e != Error_ok)
+                return e;
+            return check_deps_block(ctx, node->body, stack, callee_depth);
+        case Ast_block:
+            return check_deps_block(ctx, id, stack, callee_depth);
+        default:
+            return Error_internal;
+    }
+}
+
+static int check_deps_block(SemCtx *ctx, int block_id,
+        FuncInfo **stack, int callee_depth){
+    if(block_id <= 0 || block_id > ctx->tree->count)
+        return Error_internal;
+    Ast_struct *block = &ctx->tree->data[block_id];
+    if(block->kind != Ast_block)
+        return Error_internal;
+    for(int id = block->body; id != 0; id = ctx->tree->data[id].next){
+        int e = check_deps_stmt(ctx, id, stack, callee_depth);
+        if(e != Error_ok)
+            return e;
+    }
+    return Error_ok;
+}
+
+static int walk_calls_in_function(SemCtx *ctx, FuncInfo *fn,
+        FuncInfo **stack, int callee_depth){
+    Ast_struct *func = &ctx->tree->data[fn->ast_node];
+    return check_deps_block(ctx, func->body, stack, callee_depth);
+}
+
+static int check_all_functions(SemCtx *ctx){
+    Ast_struct *root = &ctx->tree->data[ctx->tree->root];
+    int fn_count = 0;
+    for(int id = root->body; id != 0; id = ctx->tree->data[id].next)
+        fn_count++;
+    if(fn_count == 0)
+        return Error_ok;
+
+    FuncInfo **stack = calloc((size_t)fn_count, sizeof(*stack));
+    if(stack == NULL)
+        return Error_internal;
+
+    int e = Error_ok;
+    for(int id = root->body; id != 0; id = ctx->tree->data[id].next){
+        Ast_struct *decl = &ctx->tree->data[id];
+        if(decl->kind != Ast_func){
+            e = Error_internal;
+            break;
+        }
+        FuncInfo *fn = symtable_func_lookup(ctx->st, decl->text);
+        if(fn == NULL){
+            e = Error_internal;
+            break;
+        }
+        e = check_function_deps(ctx, fn, stack, 0);
+        if(e != Error_ok)
+            break;
+    }
+    free(stack);
+    return e;
 }
 
 // When parse r encounters a declaration statement
