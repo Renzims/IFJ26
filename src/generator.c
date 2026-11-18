@@ -10,19 +10,6 @@
 
 static Types cur_fout = Type_unit;
 
-//strip underscores and 'd'/'D' sufixes from numeric literals before parsing
-static void clean_num(char *s) {
-    if (s == NULL) {
-        return;
-    }
-    int j = 0;
-    for (int i = 0; s[i] != '\0'; i++) {
-        if (s[i] != '_' && s[i] != 'd' && s[i] != 'D') {
-            s[j++] = s[i];
-        }
-    }
-    s[j] = '\0';
-}
 
 //looking for expected parametr type of a function by name and argument index
 static Types get_param_type(Ast_tree *tree, const char *name, int idx) {
@@ -94,11 +81,9 @@ static void gen_expr(Ast_tree *tree, int id) {
     Ast_struct *n = &tree->data[id];
     switch (n->kind) {
         case Ast_num:
-            clean_num(n->text);
             code_push_int(strtoll(n->text, NULL, 10));
             break;
         case Ast_dec:
-            clean_num(n->text);
             code_push_db(strtod(n->text, NULL));
             break;
         case Ast_str:
