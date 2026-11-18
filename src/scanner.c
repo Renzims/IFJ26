@@ -248,7 +248,7 @@ int scanner_struct_number(Scanner_struct *scanner_struct, Token_struct *token,
       return er;
     }
     if (scanner_struct->string[0] == '0') {
-      for (int i = 1; i < scanner_struct->length; i++) {
+      for (unsigned int i = 1; i < scanner_struct->length; i++) {
         if (scanner_struct->string[i] >= '1' &&
             scanner_struct->string[i] <= '9') {
           return Error_lexical;
