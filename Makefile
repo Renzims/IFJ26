@@ -20,7 +20,7 @@ $(BUILD_DIR)/%.o: src/%.c $(HDR) | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/test_%: tests/test_%.c $(LIB_OBJ) $(HDR) | $(BUILD_DIR)
-	$(CC) $(CFLAGS) $< $(LIB_OBJ) -o $@
+	$(CC) $(CFLAGS) $< $(if $(findstring test_scanner,$@),$(filter-out $(BUILD_DIR)/scanner.o,$(LIB_OBJ)),$(LIB_OBJ)) -o $@
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
