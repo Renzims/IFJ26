@@ -459,7 +459,7 @@ int scanner_struct_symbol(Scanner_struct *scanner_struct, Token_struct *token,
     return Error_ok;
   case '@': {
     char *main = "main";
-    for (int i = 0; main[i] != 0; i++) {
+    for (unsigned int i = 0; main[i] != 0; i++) {
       scanner_struct_next(scanner_struct);
       if (scanner_struct->c != main[i]) {
         return Error_lexical;
