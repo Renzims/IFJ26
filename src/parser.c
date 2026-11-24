@@ -102,13 +102,15 @@ Types parser_struct_type_value(Parser_struct *parser_struct) {
     return Type_string;
   case Token_type_unit:
     return Type_unit;
+  case Token_boolean:
+    return Type_bool;
   default:
     return Type_none;
   }
 }
 int parser_struct_type(Parser_struct *parser_struct) {
   Token_struct *token = &parser_struct->token;
-  if (token->token == Token_type_unit) {
+  if (token->token == Token_type_unit || token->token == Token_boolean) {
     return parser_struct_next(parser_struct);
   }
   if (token->string != 0 &&
@@ -258,6 +260,10 @@ int parser_struct_term(Parser_struct *parser_struct) {
   case Token_str:
     kind = Ast_str;
     break;
+  case Token_true:
+  case Token_false:
+    kind = Ast_bool;
+    break;
   case Token_lparen: {
     int er = parser_struct_next(parser_struct);
     if (er != Error_ok) {
@@ -313,7 +319,7 @@ int parser_struct_call(Parser_struct *parser_struct) {
     return er;
   }
   while (1) {
-    er = parser_struct_term(parser_struct);
+    er = parser_struct_expr(parser_struct);
     if (er != Error_ok) {
       return er;
     }
@@ -371,15 +377,6 @@ int parser_struct_value(Parser_struct *parser_struct, int call) {
   }
   if (call) {
     return parser_struct_call(parser_struct);
-  }
-  if (parser_struct->token.token == Token_id) {
-    int er = parser_struct_peek(parser_struct);
-    if (er != Error_ok) {
-      return er;
-    }
-    if (parser_struct->peek.token == Token_lparen) {
-      return parser_struct_call(parser_struct);
-    }
   }
   return parser_struct_expr(parser_struct);
 }
@@ -500,6 +497,12 @@ int parser_struct_expr_stmt(Parser_struct *parser_struct) {
   if (er != Error_ok) {
     return er;
   }
+  // Keep the existing AST representation of a standalone function call.
+  if (parser_struct->ast.data[parser_struct->expr].kind == Ast_call) {
+    parser_struct->node = parser_struct->expr;
+    parser_struct->expr = 0;
+    return Error_ok;
+  }
   int id = parser_struct_add(parser_struct, Ast_expr_stmt);
   if (id == 0) {
     return Error_internal;
@@ -541,11 +544,42 @@ int parser_struct_if(Parser_struct *parser_struct) {
   parser_struct->ast.data[id].body = parser_struct->node;
   if (parser_struct->token.token != Token_else ||
       parser_struct->indent != indent) {
-    return 2;
+    // A missing else is represented by a block containing ().
+    unsigned int line = parser_struct->ast.data[id].line;
+    unsigned int column = parser_struct->ast.data[id].column;
+    int block = ast_struct_new(&parser_struct->ast, Ast_block, Token_none,
+                               0, 0, line, column);
+    int stmt = ast_struct_new(&parser_struct->ast, Ast_expr_stmt, Token_none,
+                              0, 0, line, column);
+    int unit = ast_struct_new(&parser_struct->ast, Ast_unit, Token_type_unit,
+                              0, 0, line, column);
+    if (block == 0 || stmt == 0 || unit == 0) {
+      return Error_internal;
+    }
+    parser_struct->ast.data[block].body = stmt;
+    parser_struct->ast.data[stmt].left = unit;
+    parser_struct->ast.data[id].other = block;
+    parser_struct->node = id;
+    return Error_ok;
   }
   er = parser_struct_next(parser_struct);
   if (er != Error_ok) {
     return er;
+  }
+  // Keep the same block representation for an else-if branch.
+  if (parser_struct->token.token == Token_if) {
+    int block = parser_struct_add(parser_struct, Ast_block);
+    if (block == 0) {
+      return Error_internal;
+    }
+    er = parser_struct_if(parser_struct);
+    if (er != Error_ok) {
+      return er;
+    }
+    parser_struct->ast.data[block].body = parser_struct->node;
+    parser_struct->ast.data[id].other = block;
+    parser_struct->node = id;
+    return Error_ok;
   }
   er = parser_struct_ch(parser_struct, Token_newline);
   if (er != Error_ok) {
@@ -612,9 +646,6 @@ int parser_struct_stmt(Parser_struct *parser_struct) {
     }
     if (parser_struct->peek.token == Token_assign) {
       return parser_struct_assign(parser_struct, 0);
-    }
-    if (parser_struct->peek.token == Token_lparen) {
-      return parser_struct_call(parser_struct);
     }
     return parser_struct_expr_stmt(parser_struct);
   default:

@@ -5,6 +5,7 @@
 #include "precedence.h"
 #include "ast.h"
 #include "error.h"
+#include <stdlib.h>
 #define P_MAX 1024
 enum {
   P_end,
@@ -16,6 +17,9 @@ enum {
   P_add,
   P_mul,
   P_unary,
+  P_and,
+  P_or,
+  P_member,
   P_expr
 };
 typedef struct {
@@ -26,20 +30,27 @@ typedef struct {
   unsigned int column;
   int ast;
 } Precedence_item;
-char precedence_table[9][9] = {
-    {0, '<', '<', 0, '<', '<', '<', '<', '<'},
-    {'>', 0, 0, '>', '>', '>', '>', '>', 0},
-    {0, '<', '<', '=', '<', '<', '<', '<', '<'},
-    {'>', 0, 0, '>', '>', '>', '>', '>', 0},
-    {'>', '<', '<', '>', 0, 0, '<', '<', '<'},
-    {'>', '<', '<', '>', 0, 0, '<', '<', '<'},
-    {'>', '<', '<', '>', '>', '>', '>', '<', '<'},
-    {'>', '<', '<', '>', '>', '>', '>', '>', '<'},
-    {'>', '<', '<', '>', '>', '>', '>', '>', '<'}
+// end, val, open, close, eq, rel, add, mul, unary, and, or, member
+char precedence_table[12][12] = {
+    {0,   '<', '<', 0,   '<', '<', '<', '<', '<', '<', '<', '<'},
+    {'>', 0,   0,   '>', '>', '>', '>', '>', 0,   '>', '>', '>'},
+    {0,   '<', '<', '=', '<', '<', '<', '<', '<', '<', '<', '<'},
+    {'>', 0,   0,   '>', '>', '>', '>', '>', 0,   '>', '>', '>'},
+    {'>', '<', '<', '>', 0,   0,   '<', '<', '<', '>', '>', '<'},
+    {'>', '<', '<', '>', 0,   0,   '<', '<', '<', '>', '>', '<'},
+    {'>', '<', '<', '>', '>', '>', '>', '<', '<', '>', '>', '<'},
+    {'>', '<', '<', '>', '>', '>', '>', '>', '<', '>', '>', '<'},
+    {'>', '<', '<', '>', '>', '>', '>', '>', '<', '>', '>', '<'},
+    {'>', '<', '<', '>', '<', '<', '<', '<', '<', '>', '>', '<'},
+    {'>', '<', '<', '>', '<', '<', '<', '<', '<', '<', '>', '<'},
+    {'>', 0,   0,   '>', '>', '>', '>', '>', 0,   '>', '>', '>'}
 };
 int precedence_class(Token t, int want) {
+  if (t == Token_dot) {
+    return P_member;
+  }
   if (t == Token_id || t == Token_num || t == Token_dec ||
-      t == Token_str) {
+      t == Token_str || t == Token_true || t == Token_false) {
     return P_val;
   }
   if (t == Token_lparen) {
@@ -47,6 +58,15 @@ int precedence_class(Token t, int want) {
   }
   if (t == Token_rparen) {
     return P_close;
+  }
+  if (t == Token_not) {
+    return P_unary;
+  }
+  if (t == Token_and) {
+    return P_and;
+  }
+  if (t == Token_or) {
+    return P_or;
   }
   if (t == Token_plus || t == Token_minus) {
     if (want == 1) {
@@ -92,6 +112,10 @@ int precedence_reduce(Parser_struct *parser_struct, Precedence_item *stack, int 
   int ast = 0;
   if (count == 1 && stack[start].sym == P_val) {
     ast = stack[start].ast;
+  } else if (count == 2 && stack[start].sym == P_expr &&
+             stack[start + 1].sym == P_member) {
+    ast = stack[start + 1].ast;
+    parser_struct->ast.data[ast].left = stack[start].ast;
   } else if (count == 2 && stack[start].sym == P_unary &&
              stack[start + 1].sym == P_expr) {
     ast = ast_struct_new(&parser_struct->ast, Ast_unary, stack[start].op, 0, 0,
@@ -106,7 +130,9 @@ int precedence_reduce(Parser_struct *parser_struct, Precedence_item *stack, int 
              (stack[start + 1].sym == P_eq ||
               stack[start + 1].sym == P_rel ||
               stack[start + 1].sym == P_add ||
-              stack[start + 1].sym == P_mul)) {
+              stack[start + 1].sym == P_mul ||
+              stack[start + 1].sym == P_and ||
+              stack[start + 1].sym == P_or)) {
     ast = ast_struct_new(&parser_struct->ast, Ast_binary, stack[start + 1].op, 0, 0,
                          stack[start + 1].line, stack[start + 1].column);
     if (ast == 0) {
@@ -131,7 +157,6 @@ int precedence_reduce(Parser_struct *parser_struct, Precedence_item *stack, int 
   return Error_ok;
 }
 int precedence_struct_parse(Parser_struct *parser_struct) {
-  Precedence_item stack[P_MAX];
   Precedence_item item;
   int n = 0;
   int er = Error_ok;
@@ -143,6 +168,11 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
   if (parser_struct == 0) {
     return Error_internal;
   }
+  // Nested calls use separate precedence stacks.
+  Precedence_item *stack = malloc(P_MAX * sizeof(Precedence_item));
+  if (stack == 0) {
+    return Error_internal;
+  }
   item.sym = P_end;
   item.mark = 0;
   item.ast = 0;
@@ -151,6 +181,7 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
   item.column = 0;
   er = precedence_push(stack, &n, item);
   if (er != Error_ok) {
+    free(stack);
     return er;
   }
   while (1) {
@@ -227,16 +258,54 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
     item.op = parser_struct->token.token;
     item.line = parser_struct->token.line;
     item.column = parser_struct->token.column;
+    int read_call = 0;
     if (b == P_val) {
       Ast kind = Ast_id;
-      if (item.op == Token_num) {
+      if (item.op == Token_id) {
+        er = parser_struct_peek(parser_struct);
+        if (er != Error_ok) {
+          break;
+        }
+        if (parser_struct->peek.token == Token_lparen) {
+          er = parser_struct_call(parser_struct);
+          if (er != Error_ok) {
+            break;
+          }
+          item.ast = parser_struct->expr;
+          parser_struct->expr = 0;
+          read_call = 1;
+        }
+      } else if (item.op == Token_num) {
         kind = Ast_num;
       } else if (item.op == Token_dec) {
         kind = Ast_dec;
       } else if (item.op == Token_str) {
         kind = Ast_str;
+      } else if (item.op == Token_true || item.op == Token_false) {
+        kind = Ast_bool;
       }
-      item.ast = ast_struct_new(&parser_struct->ast, kind, item.op, parser_struct->token.string,
+      if (!read_call) {
+        item.ast = ast_struct_new(&parser_struct->ast, kind, item.op,
+                                  parser_struct->token.string,
+                                  parser_struct->token.length, item.line,
+                                  item.column);
+      }
+      if (item.ast == 0) {
+        er = Error_internal;
+        break;
+      }
+    }
+    if (b == P_member) {
+      er = parser_struct_next(parser_struct);
+      if (er != Error_ok) {
+        break;
+      }
+      if (parser_struct->token.token != Token_id) {
+        er = Error_syntax;
+        break;
+      }
+      item.ast = ast_struct_new(&parser_struct->ast, Ast_call, Token_dot,
+                                parser_struct->token.string,
                                 parser_struct->token.length, item.line,
                                 item.column);
       if (item.ast == 0) {
@@ -253,15 +322,20 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
     } else if (b == P_close) {
       paren--;
     }
-    if (b == P_val || b == P_close) {
+    if (b == P_val || b == P_close || b == P_member) {
       want = 0;
     } else {
       want = 1;
+    }
+    // parser_struct_call has already read past the closing parenthesis.
+    if (read_call) {
+      continue;
     }
     er = parser_struct_next(parser_struct);
     if (er != Error_ok) {
       break;
     }
   }
+  free(stack);
   return er;
 }

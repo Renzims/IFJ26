@@ -64,6 +64,9 @@ Token scanner_struct_word_type(char *text) {
     }
     break;
   case 't':
+    if (scanner_struct_same(text, "true")) {
+      return Token_true;
+    }
     if (scanner_struct_same(text, "then")) {
       return Token_then;
     }
@@ -91,7 +94,7 @@ Token scanner_struct_word_type(char *text) {
     break;
   case 'B':
     if (scanner_struct_same(text, "Boolean")) {
-      return Token_reserved;
+      return Token_boolean;
     }
     break;
   case 'c':
@@ -103,6 +106,9 @@ Token scanner_struct_word_type(char *text) {
     }
     break;
   case 'f':
+    if (scanner_struct_same(text, "false")) {
+      return Token_false;
+    }
     if (scanner_struct_same(text, "for")) {
       return Token_reserved;
     }
@@ -163,6 +169,7 @@ void scanner_struct_init(Scanner_struct *scanner_struct) {
   scanner_struct->depth = 0;
   scanner_struct->token = 0;
   scanner_struct->indent = 0;
+  scanner_struct->pending_dot = 0;
 }
 int scanner_struct_next(Scanner_struct *scanner_struct) {
   if (scanner_struct == 0 || scanner_struct->c == EOF) {
@@ -248,7 +255,7 @@ int scanner_struct_number(Scanner_struct *scanner_struct, Token_struct *token,
       return er;
     }
     if (scanner_struct->string[0] == '0') {
-      for (int i = 1; i < scanner_struct->length; i++) {
+      for (unsigned int i = 1; i < scanner_struct->length; i++) {
         if (scanner_struct->string[i] >= '1' &&
             scanner_struct->string[i] <= '9') {
           return Error_lexical;
@@ -258,7 +265,10 @@ int scanner_struct_number(Scanner_struct *scanner_struct, Token_struct *token,
     if (scanner_struct->c == '.') {
       scanner_struct_next(scanner_struct);
       if (!scanner_struct_digit(scanner_struct->c)) {
-        return Error_lexical;
+        scanner_struct->pending_dot = 1;
+        token_struct_set(token, Token_num, scanner_struct->string,
+                         scanner_struct->length, line, column);
+        return Error_ok;
       }
       is_double = 1;
       er = scanner_struct_add(scanner_struct, '.');
@@ -433,11 +443,28 @@ int scanner_struct_symbol(Scanner_struct *scanner_struct, Token_struct *token,
     return Error_ok;
   case '!':
     scanner_struct_next(scanner_struct);
-    if (scanner_struct->c != '=') {
+    if (scanner_struct->c == '=') {
+      scanner_struct_next(scanner_struct);
+      token_struct_set(token, Token_not_equal, 0, 0, line, column);
+    } else {
+      token_struct_set(token, Token_not, 0, 0, line, column);
+    }
+    return Error_ok;
+  case '&':
+    scanner_struct_next(scanner_struct);
+    if (scanner_struct->c != '&') {
       return Error_lexical;
     }
     scanner_struct_next(scanner_struct);
-    token_struct_set(token, Token_not_equal, 0, 0, line, column);
+    token_struct_set(token, Token_and, 0, 0, line, column);
+    return Error_ok;
+  case '|':
+    scanner_struct_next(scanner_struct);
+    if (scanner_struct->c != '|') {
+      return Error_lexical;
+    }
+    scanner_struct_next(scanner_struct);
+    token_struct_set(token, Token_or, 0, 0, line, column);
     return Error_ok;
   case '<':
     scanner_struct_next(scanner_struct);
@@ -592,6 +619,12 @@ int scanner_struct_get(Scanner_struct *scanner_struct, Token_struct *token) {
     return Error_internal;
   }
   token_struct_init(token);
+  if (scanner_struct->pending_dot) {
+    scanner_struct->pending_dot = 0;
+    token_struct_set(token, Token_dot, 0, 0, scanner_struct->line,
+                     scanner_struct->column - 1);
+    return Error_ok;
+  }
   while (1) {
     if (scanner_struct->column == 1) {
       spaces = 0;

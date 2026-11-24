@@ -15,6 +15,7 @@ typedef struct {
   int depth;
   int token;
   int indent;
+  int pending_dot;
 } Scanner_struct;
 void scanner_struct_init(Scanner_struct *scanner_struct);
 int scanner_struct_next(Scanner_struct *scanner_struct);
