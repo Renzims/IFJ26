@@ -1,5 +1,11 @@
+/*
+ * IFJ26 Compiler
+ * Author: Viktor Vasyliev (xvasylv00)
+ */
 #include "builtins.h"
 
+//built-in funcs appended at the end of generated program.
+//arguments are passed via data stack, results are pushed back.
 const char builtins_code[] =
     "\n# Built-in: readLine()\n"
     "LABEL $readLine\n"
@@ -33,18 +39,6 @@ const char builtins_code[] =
     "JUMPIFNEQ $&readDouble_ok LF@ret nil@nil\n"
     "MOVE LF@ret float@0x0p+0\n"
     "LABEL $&readDouble_ok\n"
-    "PUSHS LF@ret\n"
-    "POPFRAME\n"
-    "RETURN\n"
-
-    "\n# Built-in: readBoolean()\n"
-    "LABEL $readBoolean\n"
-    "PUSHFRAME\n"
-    "DEFVAR LF@ret\n"
-    "READ LF@ret bool\n"
-    "JUMPIFNEQ $&readBool_ok LF@ret nil@nil\n"
-    "MOVE LF@ret bool@false\n"
-    "LABEL $&readBool_ok\n"
     "PUSHS LF@ret\n"
     "POPFRAME\n"
     "RETURN\n"
@@ -157,7 +151,6 @@ const char builtins_code[] =
     "JUMPIFEQ $&tostr_s LF@t string@string\n"
     "JUMPIFEQ $&tostr_i LF@t string@int\n"
     "JUMPIFEQ $&tostr_f LF@t string@float\n"
-    "JUMPIFEQ $&tostr_b LF@t string@bool\n"
     "MOVE LF@ret string@()\n"
     "JUMP $&tostr_done\n"
     "LABEL $&tostr_s\n"
@@ -168,11 +161,6 @@ const char builtins_code[] =
     "JUMP $&tostr_done\n"
     "LABEL $&tostr_f\n"
     "FLOAT2STR LF@ret LF@x\n"
-    "JUMP $&tostr_done\n"
-    "LABEL $&tostr_b\n"
-    "MOVE LF@ret string@false\n"
-    "JUMPIFEQ $&tostr_done LF@x bool@false\n"
-    "MOVE LF@ret string@true\n"
     "LABEL $&tostr_done\n"
     "PUSHS LF@ret\n"
     "POPFRAME\n"
