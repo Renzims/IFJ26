@@ -21,6 +21,7 @@ typedef struct {
 } Parser_struct;
 void parser_struct_init(Parser_struct *parser_struct);
 int parser_struct_next(Parser_struct *parser_struct);
+int parser_struct_peek(Parser_struct *parser_struct);
 int parser_struct_ch(Parser_struct *parser_struct, Token expected);
 int parser_struct_prog(Parser_struct *parser_struct);
 int parser_struct_f_header(Parser_struct *parser_struct);

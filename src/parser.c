@@ -241,49 +241,7 @@ int parser_struct_f_header(Parser_struct *parser_struct) {
   }
   return er;
 }
-int parser_struct_term(Parser_struct *parser_struct) {
-  Token_struct *token = &parser_struct->token;
-  int id;
-  Ast kind;
-  switch (token->token) {
-  case Token_id:
-    kind = Ast_id;
-    break;
-  case Token_num:
-    kind = Ast_num;
-    break;
-  case Token_dec:
-    kind = Ast_dec;
-    break;
-  case Token_str:
-    kind = Ast_str;
-    break;
-  case Token_lparen: {
-    int er = parser_struct_next(parser_struct);
-    if (er != Error_ok) {
-      return er;
-    }
-    if (parser_struct->token.token != Token_rparen) {
-      return 2;
-    }
-    id = parser_struct_add(parser_struct, Ast_unit);
-    if (id == 0) {
-      return Error_internal;
-    }
-    parser_struct->ast.data[id].op = Token_type_unit;
-    parser_struct->expr = id;
-    return parser_struct_next(parser_struct);
-  }
-  default:
-    return 2;
-  }
-  id = parser_struct_add(parser_struct, kind);
-  if (id == 0) {
-    return Error_internal;
-  }
-  parser_struct->expr = id;
-  return parser_struct_next(parser_struct);
-}
+
 int parser_struct_call(Parser_struct *parser_struct) {
   if (parser_struct == 0) {
     return Error_internal;
@@ -313,7 +271,7 @@ int parser_struct_call(Parser_struct *parser_struct) {
     return er;
   }
   while (1) {
-    er = parser_struct_term(parser_struct);
+    er = parser_struct_expr(parser_struct);
     if (er != Error_ok) {
       return er;
     }
@@ -372,15 +330,7 @@ int parser_struct_value(Parser_struct *parser_struct, int call) {
   if (call) {
     return parser_struct_call(parser_struct);
   }
-  if (parser_struct->token.token == Token_id) {
-    int er = parser_struct_peek(parser_struct);
-    if (er != Error_ok) {
-      return er;
-    }
-    if (parser_struct->peek.token == Token_lparen) {
-      return parser_struct_call(parser_struct);
-    }
-  }
+ 
   return parser_struct_expr(parser_struct);
 }
 int parser_struct_var(Parser_struct *parser_struct, int call) {
@@ -612,9 +562,6 @@ int parser_struct_stmt(Parser_struct *parser_struct) {
     }
     if (parser_struct->peek.token == Token_assign) {
       return parser_struct_assign(parser_struct, 0);
-    }
-    if (parser_struct->peek.token == Token_lparen) {
-      return parser_struct_call(parser_struct);
     }
     return parser_struct_expr_stmt(parser_struct);
   default:

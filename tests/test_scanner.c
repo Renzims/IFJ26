@@ -111,7 +111,8 @@ void test_program(void) {
   node = tree.data[node].next;
   assert(tree.data[node].kind == Ast_assign);
   node = tree.data[node].next;
-  assert(tree.data[node].kind == Ast_call);
+  assert(tree.data[node].kind == Ast_expr_stmt);
+  assert(tree.data[tree.data[node].left].kind == Ast_call);
   node = tree.data[node].next;
   assert(tree.data[node].kind == Ast_if && tree.data[node].body > 0 && tree.data[node].other > 0);
   node = tree.data[node].next;

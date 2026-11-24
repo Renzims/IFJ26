@@ -139,6 +139,7 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
   int paren = 0;
   int b;
   int top;
+  int is_call;
   char relation;
   if (parser_struct == 0) {
     return Error_internal;
@@ -154,9 +155,18 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
     return er;
   }
   while (1) {
+    is_call = 0; 
     b = precedence_class(parser_struct->token.token, want);
     if (parser_struct->token.token == Token_rparen && paren == 0) {
       b = P_end;
+    }
+    if(want == 1 && parser_struct->token.token == Token_id){
+      er = parser_struct_peek(parser_struct);
+      if (er != Error_ok)
+            break;
+      if(parser_struct->peek.token == Token_lparen){
+	      is_call = 1;
+      }
     }
     if (want == 1) {
       if (b == P_close && stack[n - 1].sym == P_open) {
@@ -228,20 +238,32 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
     item.line = parser_struct->token.line;
     item.column = parser_struct->token.column;
     if (b == P_val) {
-      Ast kind = Ast_id;
-      if (item.op == Token_num) {
-        kind = Ast_num;
-      } else if (item.op == Token_dec) {
-        kind = Ast_dec;
-      } else if (item.op == Token_str) {
-        kind = Ast_str;
+      if(is_call){
+	      er = parser_struct_call(parser_struct);
+	      if(er != Error_ok)
+		      break;
+	      item.ast = parser_struct->expr;
+	      parser_struct->expr = 0;
+	      if(item.ast == 0){
+		      er = Error_internal;
+		      break;
+	      }
       }
-      item.ast = ast_struct_new(&parser_struct->ast, kind, item.op, parser_struct->token.string,
-                                parser_struct->token.length, item.line,
-                                item.column);
-      if (item.ast == 0) {
-        er = Error_internal;
-        break;
+      else {
+	      Ast kind = Ast_id;
+	      if(item.op == Token_num)
+		      kind = Ast_num;
+	      else if(item.op == Token_dec)
+		      kind = Ast_dec;
+	      else if(item.op == Token_str)
+		      kind = Ast_str;
+	      item.ast = ast_struct_new(&parser_struct->ast, kind, item.op, parser_struct->token.string,
+                                      parser_struct->token.length, item.line,
+                                      item.column);
+	      if(item.ast == 0){
+		      er = Error_internal;
+		      break;
+	      }
       }
     }
     er = precedence_push(stack, &n, item);
@@ -257,6 +279,9 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
       want = 0;
     } else {
       want = 1;
+    }
+    if (is_call){
+      continue;
     }
     er = parser_struct_next(parser_struct);
     if (er != Error_ok) {
