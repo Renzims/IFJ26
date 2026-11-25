@@ -30,7 +30,7 @@ int main() {
 	{BinOp_lt,   Type_string, Type_int,    Error_type, Type_none},
 	{BinOp_eq,   Type_int,    Type_double, Error_ok, Type_bool},
 	{BinOp_eq,   Type_string, Type_string, Error_ok, Type_bool},
-	{BinOp_eq,   Type_bool,   Type_bool,   Error_type, Type_none},
+	{BinOp_eq,   Type_bool,   Type_bool,   Error_ok, Type_bool},
 	{BinOp_eq,   Type_unit,   Type_unit,   Error_ok, Type_bool},
 	{BinOp_add,  Type_none,   Type_int,    Error_type, Type_none},
     };
@@ -108,8 +108,8 @@ int main() {
     assert(result == Error_type);
 
     result = sem_check_var_decl(st, "b", false, Type_bool, false, Type_none, NULL);
-    print_test_result("Test declaration not infereable 'b'", result, Error_type);
-    assert(result == Error_type);
+    print_test_result("Test declaration inferrred 'b'", result, Error_type);
+    assert(result == Error_ok);
 
     printf("\n--- Test Case 3: Missing Symbols & Expressions ---\n");
     // 1. Try using a variable that was never declared

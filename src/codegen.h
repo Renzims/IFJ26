@@ -26,6 +26,8 @@ void code_push_int(long long val);
 void code_push_db(double val);
 void code_push_str(const char *str);
 void code_push_nil(void);
+void code_push_bool(bool val);
+
 
 //local variable operations
 void code_push_var(const char *name, int scope_id);
@@ -38,6 +40,7 @@ int code_next_label(void);
 void code_label(const char *name, int id);
 void code_jump(const char *name, int id);
 void code_jump_if_false(const char *name, int id);
+void code_jump_if_true(const char * name, int id);
 
 //stack expressions and type conversions
 void code_binop(Token o, Types l, Types r);

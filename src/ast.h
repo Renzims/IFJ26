@@ -24,7 +24,8 @@ typedef enum {
   Ast_str,
   Ast_unit,
   Ast_unary,
-  Ast_binary
+  Ast_binary,
+  Ast_bool
 } Ast;
 typedef struct {
   Ast kind;

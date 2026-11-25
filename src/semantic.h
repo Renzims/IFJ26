@@ -9,11 +9,12 @@
 typedef enum{
 	BinOp_add, BinOp_sub, BinOp_mul, BinOp_div,
 	BinOp_lt, BinOp_le, BinOp_gt, BinOp_ge,
-	BinOp_eq, BinOp_neq
+	BinOp_eq, BinOp_neq,
+	BinOp_and, BinOp_or
 }BinaryOp;
 
 typedef enum{
-	UnaOp_plus, UnaOp_minus
+	UnaOp_plus, UnaOp_minus, UnaOp_not
 }UnaryOp;
 
 // Called by parser

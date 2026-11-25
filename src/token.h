@@ -46,7 +46,13 @@ typedef enum {
   Token_main,
   Token_num,
   Token_dec,
-  Token_str
+  Token_str,
+  Token_true,
+  Token_false,
+  Token_not,
+  Token_and,
+  Token_or,
+  Token_boolean
 } Token;
 typedef struct {
   Token token;

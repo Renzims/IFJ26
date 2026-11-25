@@ -39,6 +39,7 @@ static const BuiltinSignature builtin_signatures[]={
 	{"readLine",	 0, {Type_none},			Type_string},
 	{"readInt",	 0, {Type_none},			Type_int},
 	{"readDouble",	 0, {Type_none},			Type_double},
+	{"readBoolean",  0, {Type_none},			Type_bool},
 	{"toStr",	 1, {Type_none},			Type_string},
 	{"toInt",	 1, {Type_double},			Type_int},
 	{"strLength",	 1, {Type_string},			Type_int},
@@ -102,6 +103,12 @@ static int token_to_binop(Token token, BinaryOp *out){
 		case Token_not_equal:
 			*out = BinOp_neq;
 			break;
+	        case Token_and:
+			*out = BinOp_and;
+			break;
+		case Token_or:
+			*out = BinOp_or;
+			break;
 		default:
 			return Error_internal;
 	}
@@ -115,6 +122,9 @@ static int token_to_unop(Token token, UnaryOp *out){
 			break;
 		case Token_minus:
 			*out = UnaOp_minus;
+			break;
+		case Token_not:
+			*out = UnaOp_not;
 			break;
 		default:
 			return Error_internal;
@@ -296,7 +306,7 @@ static SymbolType promote_numeric(SymbolType a, SymbolType b){
 
 static bool is_declarable_type(SymbolType type){
 	return (type == Type_int || type == Type_double || type == Type_string
-			|| type == Type_unit);
+			|| type == Type_unit || type == Type_bool);
 }
 
 static bool is_assignable(SymbolType declared_type, SymbolType initializer_type){
@@ -386,6 +396,9 @@ static int check_expr(SemCtx *ctx, int expr_id, SymbolType *out_type){
 			break;
 		case Ast_unit:
 			result = Type_unit;
+			break;
+	        case Ast_bool:
+			result = Type_bool;
 			break;
 		case Ast_id:{
 			int symbol_id = 0;
@@ -560,8 +573,6 @@ static int check_stmt(SemCtx *ctx, int stmt_id, StmtResult *out){
 			e = check_expr(ctx, node->left, &out_type);
 			if(e != Error_ok)
 				return e;
-			if(out_type == Type_bool)
-				return Error_type;
 			out->type = out_type;
 			return Error_ok;
 				   }
@@ -766,7 +777,12 @@ static int check_deps_stmt(SemCtx *ctx, int id,
             e = check_deps_block(ctx, node->body, stack, callee_depth);
             if(e != Error_ok)
                 return e;
-            return check_deps_block(ctx, node->other, stack, callee_depth);
+	    if(node->other > 0){
+	            e = check_deps_block(ctx, node->other, stack, callee_depth);
+		    if(e != Error_ok)
+			    return e;
+	    }
+	    return Error_ok;
         case Ast_while:
             e = check_deps_expr(ctx, node->left, stack, callee_depth);
             if(e != Error_ok)
@@ -982,10 +998,17 @@ int sem_check_binary_op(BinaryOp op, SymbolType left, SymbolType right,
 				return Error_ok;
 			}
 			return Error_type;
+		case BinOp_and:
+		case BinOp_or:
+			if(left == Type_bool && right == Type_bool){
+				*out = Type_bool;
+				return Error_ok;
+			}
+			return Error_type;
 
 		case BinOp_eq:
 		case BinOp_neq:
-			if((left == right && left != Type_bool) ||
+			if(left == right ||
 					(is_numeric(left) && is_numeric(right))){
 				*out = Type_bool;
 				return Error_ok;
@@ -1010,6 +1033,12 @@ int sem_check_unary_op(UnaryOp op, SymbolType operand, SymbolType *out){
 		case UnaOp_minus:
 			if(is_numeric(operand)){
 				*out = operand;
+				return Error_ok;
+			}
+			return Error_type;
+		case UnaOp_not:
+			if(operand == Type_bool){
+				*out = Type_bool;
 				return Error_ok;
 			}
 			return Error_type;

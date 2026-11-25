@@ -67,6 +67,9 @@ Token scanner_struct_word_type(char *text) {
     if (scanner_struct_same(text, "then")) {
       return Token_then;
     }
+    if(scanner_struct_same(text, "true")){
+      return Token_true;
+    }
     if (scanner_struct_same(text, "type")) {
       return Token_reserved;
     }
@@ -91,7 +94,7 @@ Token scanner_struct_word_type(char *text) {
     break;
   case 'B':
     if (scanner_struct_same(text, "Boolean")) {
-      return Token_reserved;
+      return Token_boolean;
     }
     break;
   case 'c':
@@ -103,6 +106,9 @@ Token scanner_struct_word_type(char *text) {
     }
     break;
   case 'f':
+    if (scanner_struct_same(text, "false")){
+       return Token_false;
+    }
     if (scanner_struct_same(text, "for")) {
       return Token_reserved;
     }
@@ -431,13 +437,31 @@ int scanner_struct_symbol(Scanner_struct *scanner_struct, Token_struct *token,
       token_struct_set(token, Token_assign, 0, 0, line, column);
     }
     return Error_ok;
-  case '!':
+  case '&':
     scanner_struct_next(scanner_struct);
-    if (scanner_struct->c != '=') {
+    if(scanner_struct->c != '&'){
       return Error_lexical;
     }
     scanner_struct_next(scanner_struct);
-    token_struct_set(token, Token_not_equal, 0, 0, line, column);
+    token_struct_set(token, Token_and, 0, 0, line, column);
+    return Error_ok;
+  case '|':
+    scanner_struct_next(scanner_struct);
+    if(scanner_struct->c != '|'){
+      return Error_lexical;
+    }
+    scanner_struct_next(scanner_struct);
+    token_struct_set(token, Token_or, 0, 0, line, column);
+    return Error_ok;
+  case '!':
+    scanner_struct_next(scanner_struct);
+    if (scanner_struct->c == '=') {
+      scanner_struct_next(scanner_struct);
+      token_struct_set(token, Token_not_equal, 0, 0, line, column);
+    }
+    else{
+      token_struct_set(token, Token_not, 0, 0, line, column);
+    }
     return Error_ok;
   case '<':
     scanner_struct_next(scanner_struct);

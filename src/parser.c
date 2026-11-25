@@ -102,6 +102,8 @@ Types parser_struct_type_value(Parser_struct *parser_struct) {
     return Type_string;
   case Token_type_unit:
     return Type_unit;
+  case Token_boolean:
+    return Type_bool;
   default:
     return Type_none;
   }
@@ -115,7 +117,9 @@ int parser_struct_type(Parser_struct *parser_struct) {
       ((token->token == Token_int && strcmp(token->string, "Int") == 0) ||
        (token->token == Token_double && strcmp(token->string, "Double") == 0) ||
        (token->token == Token_string &&
-        strcmp(token->string, "String") == 0))) {
+        strcmp(token->string, "String") == 0) ||
+       (token->token == Token_boolean &&
+	strcmp(token->string, "Boolean") == 0))) {
     return parser_struct_next(parser_struct);
   }
   return 2;
@@ -491,12 +495,28 @@ int parser_struct_if(Parser_struct *parser_struct) {
   parser_struct->ast.data[id].body = parser_struct->node;
   if (parser_struct->token.token != Token_else ||
       parser_struct->indent != indent) {
-    return 2;
+    parser_struct->node = id;
+    return Error_ok;
   }
   er = parser_struct_next(parser_struct);
   if (er != Error_ok) {
     return er;
   }
+  if (parser_struct->token.token == Token_if){
+    er = parser_struct_if(parser_struct);
+    if (er != Error_ok){
+      return er;
+    }
+    int block = parser_struct_add(parser_struct, Ast_block);
+    if (block == 0) {
+      return Error_internal;
+    }
+    parser_struct->ast.data[block].body = parser_struct->node;
+    parser_struct->ast.data[id].other = block;
+    parser_struct->node = id;
+    return Error_ok;
+  }
+
   er = parser_struct_ch(parser_struct, Token_newline);
   if (er != Error_ok) {
     return er;

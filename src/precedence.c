@@ -16,6 +16,8 @@ enum {
   P_add,
   P_mul,
   P_unary,
+  P_and,
+  P_or,
   P_expr
 };
 typedef struct {
@@ -26,20 +28,23 @@ typedef struct {
   unsigned int column;
   int ast;
 } Precedence_item;
-char precedence_table[9][9] = {
-    {0, '<', '<', 0, '<', '<', '<', '<', '<'},
-    {'>', 0, 0, '>', '>', '>', '>', '>', 0},
-    {0, '<', '<', '=', '<', '<', '<', '<', '<'},
-    {'>', 0, 0, '>', '>', '>', '>', '>', 0},
-    {'>', '<', '<', '>', 0, 0, '<', '<', '<'},
-    {'>', '<', '<', '>', 0, 0, '<', '<', '<'},
-    {'>', '<', '<', '>', '>', '>', '>', '<', '<'},
-    {'>', '<', '<', '>', '>', '>', '>', '>', '<'},
-    {'>', '<', '<', '>', '>', '>', '>', '>', '<'}
-};
+// end, val, open, close, eq, rel, add, mul, unary, and, or
+char precedence_table[11][11] = {
+  {0,   '<', '<', 0,   '<', '<', '<', '<', '<', '<', '<'},
+  {'>', 0,   0,   '>', '>', '>', '>', '>', 0,   '>', '>'},
+  {0,   '<', '<', '=', '<', '<', '<', '<', '<', '<', '<'},
+  {'>', 0,   0,   '>', '>', '>', '>', '>', 0,   '>', '>'},
+  {'>', '<', '<', '>', 0,   0,   '<', '<', '<', '>', '>'},
+  {'>', '<', '<', '>', 0,   0,   '<', '<', '<', '>', '>'},
+  {'>', '<', '<', '>', '>', '>', '>', '<', '<', '>', '>'},
+  {'>', '<', '<', '>', '>', '>', '>', '>', '<', '>', '>'},
+  {'>', '<', '<', '>', '>', '>', '>', '>', '<', '>', '>'},
+  {'>', '<', '<', '>', '<', '<', '<', '<', '<', '>', '>'},
+  {'>', '<', '<', '>', '<', '<', '<', '<', '<', '<', '>'}
+  };
 int precedence_class(Token t, int want) {
   if (t == Token_id || t == Token_num || t == Token_dec ||
-      t == Token_str) {
+      t == Token_str || t == Token_true || t == Token_false) {
     return P_val;
   }
   if (t == Token_lparen) {
@@ -64,6 +69,15 @@ int precedence_class(Token t, int want) {
   }
   if (t == Token_equal || t == Token_not_equal) {
     return P_eq;
+  }
+  if (t == Token_not) {
+    return P_unary;
+  }
+  if (t == Token_and) {
+    return P_and;
+  }
+  if (t == Token_or) {
+    return P_or;
   }
   if (t == Token_newline || t == Token_semicolon || t == Token_eof ||
       t == Token_then || t == Token_do || t == Token_else ||
@@ -106,7 +120,9 @@ int precedence_reduce(Parser_struct *parser_struct, Precedence_item *stack, int 
              (stack[start + 1].sym == P_eq ||
               stack[start + 1].sym == P_rel ||
               stack[start + 1].sym == P_add ||
-              stack[start + 1].sym == P_mul)) {
+              stack[start + 1].sym == P_mul ||
+	      stack[start + 1].sym == P_and ||
+	      stack[start + 1].sym == P_or)) {
     ast = ast_struct_new(&parser_struct->ast, Ast_binary, stack[start + 1].op, 0, 0,
                          stack[start + 1].line, stack[start + 1].column);
     if (ast == 0) {
@@ -257,6 +273,8 @@ int precedence_struct_parse(Parser_struct *parser_struct) {
 		      kind = Ast_dec;
 	      else if(item.op == Token_str)
 		      kind = Ast_str;
+	      else if(item.op == Token_true || item.op == Token_false)
+		      kind = Ast_bool;
 	      item.ast = ast_struct_new(&parser_struct->ast, kind, item.op, parser_struct->token.string,
                                       parser_struct->token.length, item.line,
                                       item.column);

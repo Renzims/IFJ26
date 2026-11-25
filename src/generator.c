@@ -92,6 +92,9 @@ static void gen_expr(Ast_tree *tree, int id) {
         case Ast_unit:
             code_push_nil();
             break;
+	case Ast_bool:
+	    code_push_bool(n->op == Token_true);
+	    break;
         case Ast_call: {
             int idx = 0;
             for (int arg = n->left; arg != 0; arg = tree->data[arg].next) {
@@ -112,9 +115,31 @@ static void gen_expr(Ast_tree *tree, int id) {
             code_unop(n->op, tree->data[n->right].type);
             break;
         case Ast_binary:
-            gen_expr(tree, n->left);
-            gen_expr(tree, n->right);
-            code_binop(n->op, tree->data[n->left].type, tree->data[n->right].type);
+	    if(n->op == Token_and){
+	        int lbl = code_next_label();
+		gen_expr(tree, n->left);
+		code_jump_if_false("and_false", lbl);
+		gen_expr(tree, n->right);
+		code_jump("and_end", lbl);
+		code_label("and_false", lbl);
+		code_push_bool(false);
+		code_label("and_end", lbl);
+	    }
+	    else if(n->op == Token_or){
+		    int lbl = code_next_label();
+		    gen_expr(tree, n->left);
+		    code_jump_if_true("or_true", lbl);
+		    gen_expr(tree, n->right);
+		    code_jump("or_end", lbl);
+		    code_label("or_true", lbl);
+		    code_push_bool(true);
+		    code_label("or_end", lbl);
+	    }
+	    else {
+		    gen_expr(tree, n->left);
+		    gen_expr(tree, n->right);
+		    code_binop(n->op, tree->data[n->left].type, tree->data[n->right].type);
+	    }
             break;
         default: break;
     }

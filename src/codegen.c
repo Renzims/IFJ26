@@ -38,6 +38,9 @@ void code_push_db(double val) {
 void code_push_nil(void) {
     emit("PUSHS nil@nil");
 }
+void code_push_bool(bool val){
+    emit("PUSHS bool@%s", val ? "true" : "false");
+}
 
 //push string literal with IFJcode escape sequences
 void code_push_str(const char *str) {
@@ -106,6 +109,10 @@ void code_jump_if_false(const char *name, int id) {
     emit("JUMPIFNEQ $&%s_%d GF@tmp1 bool@true", name, id);
 }
 
+void code_jump_if_true(const char *name, int id) {
+    emit("POPS GF@tmp1");
+    emit("JUMPIFEQ $&%s_%d GF@tmp1 bool@true", name, id);
+}
 
 void code_int2floats(void) {
     emit("INT2FLOATS");
@@ -148,12 +155,18 @@ void code_binop(Token o, Types l, Types r) {
         case Token_greater_equal: emit("LTS"); emit("NOTS"); break;
         case Token_equal: emit("EQS"); break;
         case Token_not_equal: emit("EQS"); emit("NOTS"); break;
+	case Token_and: emit("ANDS"); break;
+	case Token_or: emit("ORS"); break;
         default: break;
     }
 }
 
 //unary plus/minus on top of stack
 void code_unop(Token o, Types t) {
+    if (o == Token_not){
+	    emit("NOTS");
+	    return;
+    }
     if (o == Token_minus) {
         if (t == Type_int) {
             code_push_int(-1);

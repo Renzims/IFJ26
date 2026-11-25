@@ -162,7 +162,6 @@ int main(void) {
   test_functions();
   test_program_error("import wrong.*\n@main def run(): Unit =\n  return\n");
   test_program_error("import ifj26.*\n@main def run(): Unit =\nreturn\n");
-  test_program_error("import ifj26.*\n@main def run(): Unit =\n  if 1 < 2 then\n    return\n");
   printf("Parser + AST: PASS\n");
   return 0;
 }
