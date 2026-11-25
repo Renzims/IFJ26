@@ -169,6 +169,7 @@ void scanner_struct_init(Scanner_struct *scanner_struct) {
   scanner_struct->depth = 0;
   scanner_struct->token = 0;
   scanner_struct->indent = 0;
+  scanner_struct->pending_dot = 0;
 }
 int scanner_struct_next(Scanner_struct *scanner_struct) {
   if (scanner_struct == 0 || scanner_struct->c == EOF) {
@@ -264,7 +265,10 @@ int scanner_struct_number(Scanner_struct *scanner_struct, Token_struct *token,
     if (scanner_struct->c == '.') {
       scanner_struct_next(scanner_struct);
       if (!scanner_struct_digit(scanner_struct->c)) {
-        return Error_lexical;
+        scanner_struct->pending_dot = 1;
+	token_struct_set(token, Token_num, scanner_struct->string,
+		  scanner_struct->length, line, column);
+	return Error_ok;
       }
       is_double = 1;
       er = scanner_struct_add(scanner_struct, '.');
@@ -616,6 +620,12 @@ int scanner_struct_get(Scanner_struct *scanner_struct, Token_struct *token) {
     return Error_internal;
   }
   token_struct_init(token);
+  if (scanner_struct->pending_dot){
+	  scanner_struct->pending_dot = 0;
+	  token_struct_set(token, Token_dot, 0, 0, scanner_struct->line,
+			  scanner_struct->column -1);
+	  return Error_ok;
+  }
   while (1) {
     if (scanner_struct->column == 1) {
       spaces = 0;

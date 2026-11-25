@@ -108,7 +108,7 @@ int main() {
     assert(result == Error_type);
 
     result = sem_check_var_decl(st, "b", false, Type_bool, false, Type_none, NULL);
-    print_test_result("Test declaration inferrred 'b'", result, Error_type);
+    print_test_result("Test declaration inferred 'b'", result, Error_ok);
     assert(result == Error_ok);
 
     printf("\n--- Test Case 3: Missing Symbols & Expressions ---\n");

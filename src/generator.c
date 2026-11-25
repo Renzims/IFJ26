@@ -96,6 +96,22 @@ static void gen_expr(Ast_tree *tree, int id) {
 	    code_push_bool(n->op == Token_true);
 	    break;
         case Ast_call: {
+	    if (n->op == Token_dot) {
+	        gen_expr(tree, n->left);
+		if (strcmp(n->text, "toString") == 0) {
+		    code_call("toStr");
+		}
+		else if (strcmp(n->text, "toInt") == 0) {
+		    code_call("toInt");
+		}
+		else if (strcmp(n->text, "floor") == 0) {
+		    code_call("valmem_floor");
+		}
+		else if (strcmp(n->text, "length") == 0) {
+		    code_call("strLength");
+		}
+		break;
+	    }
             int idx = 0;
             for (int arg = n->left; arg != 0; arg = tree->data[arg].next) {
                 gen_expr(tree, arg);

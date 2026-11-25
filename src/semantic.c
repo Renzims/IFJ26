@@ -468,6 +468,38 @@ static int check_call(SemCtx *ctx, int call_id, SymbolType *out_type){
 	if(call->kind != Ast_call || call->text == NULL)
 		return Error_internal;
 
+	if(call->op == Token_dot){
+		SymbolType recv = Type_none;
+		int e = check_expr(ctx, call->left, &recv);
+		if(e != Error_ok)
+			return e;
+		if(recv == Type_none)
+			return Error_type;
+		if(strcmp(call->text, "toString") == 0){
+			*out_type = Type_string;
+		}
+		else if(strcmp(call->text, "toInt") == 0){
+			if(recv != Type_double)
+				return Error_type;
+			*out_type = Type_int;
+		}
+		else if(strcmp(call->text, "floor") == 0){
+			if(recv != Type_double)
+				return Error_type;
+			*out_type = Type_double;
+		}
+		else if(strcmp(call->text, "length") == 0){
+			if(recv != Type_string)
+				return Error_type;
+			*out_type = Type_int;
+		}
+		else{
+			return Error_type;
+		}
+		call->type = *out_type;
+		return Error_ok;
+	}
+
 	FuncInfo *fn = symtable_func_lookup(ctx->st, call->text);
 	const BuiltinSignature *builtin = find_builtin(call->text);
 
