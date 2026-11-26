@@ -76,15 +76,60 @@ static void pop_params(Ast_tree *tree, int p) {
     code_pop_var(tree->data[p].text, tree->data[p].symbol_id);
 }
 
+//parse int literal ignoring underscore separators
+static long long parse_int_lit(const char *src) {
+    if (src == NULL) {
+        return 0;
+    }
+    size_t len = strlen(src);
+    char *buf = malloc(len + 1);
+    if (buf == NULL) {
+        return strtoll(src, NULL, 10);
+    }
+    size_t j = 0;
+    for (size_t i = 0; i < len; i++) {
+        if (src[i] != '_') {
+            buf[j++] = src[i];
+        }
+    }
+    buf[j] = '\0';
+    long long val = strtoll(buf, NULL, 10);
+    free(buf);
+    return val;
+}
+
+//parse double literal ignoring underscore separators and trailing d/D suffix
+static double parse_double_lit(const char *src) {
+    if (src == NULL) {
+        return 0.0;
+    }
+    size_t len = strlen(src);
+    char *buf = malloc(len + 1);
+    if (buf == NULL) {
+        return strtod(src, NULL);
+    }
+    size_t j = 0;
+    for (size_t i = 0; i < len; i++) {
+        if (src[i] != '_' && src[i] != 'd' && src[i] != 'D') {
+            buf[j++] = src[i];
+        }
+    }
+    buf[j] = '\0';
+    double val = strtod(buf, NULL);
+    free(buf);
+    return val;
+}
+
+
 //emit stack instructions for an expression subtree
 static void gen_expr(Ast_tree *tree, int id) {
     Ast_struct *n = &tree->data[id];
     switch (n->kind) {
         case Ast_num:
-            code_push_int(strtoll(n->text, NULL, 10));
+            code_push_int(parse_int_lit(n->text));
             break;
         case Ast_dec:
-            code_push_db(strtod(n->text, NULL));
+            code_push_db(parse_double_lit(n->text));
             break;
         case Ast_str:
             code_push_str(n->text);
@@ -250,7 +295,12 @@ static void gen_block(Ast_tree *tree, int block_id, bool keep_last) {
             gen_block(tree, s->body, keep_last && is_last);
             code_jump("if_end", lbl);
             code_label("if_else", lbl);
-            gen_block(tree, s->other, keep_last && is_last);
+            if (s->other != 0) {
+                gen_block(tree, s->other, keep_last && is_last);
+            }
+            else if (keep_last && is_last) {
+                code_push_nil();
+            }
             code_label("if_end", lbl);
         }
         stmt = s->next;
